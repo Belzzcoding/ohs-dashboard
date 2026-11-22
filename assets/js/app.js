@@ -1,7 +1,6 @@
 /* ==========================================================
-   app.js
-   Titik awal: menyambungkan sidebar, link, loading / error,
-   dan memuat data. Tidak berisi logika bisnis.
+    app.js
+    Titik awal: menyambungkan sidebar, link, loading / error, dan memuat data. Tidak berisi logika bisnis.
    ========================================================== */
 
 (function () {

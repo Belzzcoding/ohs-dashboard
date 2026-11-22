@@ -1,18 +1,10 @@
-/* ==========================================================
-    dashboard.js
-    Merender skor total, KPI, chart, dan ringkasan status dari model data.
-    File ini TIDAK tahu asal data. Skor dan status sudah dihitung oleh
-    scoring.js (lewat data-service.js); di sini hanya ditampilkan.
-   ========================================================= */
-
 const Dashboard = (() => {
   const $ = (id) => document.getElementById(id);
   const { esc, formatNumber } = ohsUtils;
   const cfg = ohsConfig;
 
   const EMPTY_TEXT = "No performance data available for this period.";
-  // Status: "met" | "notMet" | null. Label, kelas, warna, dan bentuk titik ada di ohsConfig.statuses.
-  // Bentuk titik berbeda per status, supaya status di chart tidak hanya dibedakan lewat warna.
+  // Bentuk titik membantu pembaca membedakan status pada grafik.
   const statusDef = (status) => cfg.statuses[status] || cfg.statuses.none;
 
   const state = {
@@ -24,7 +16,6 @@ const Dashboard = (() => {
     totalChart: null,
   };
 
-  /* ---------- Akses data ---------- */
   const yearData = () =>
     state.model && state.year !== null
       ? state.model.years[String(state.year)] || null
@@ -35,20 +26,26 @@ const Dashboard = (() => {
     return y ? y.indicators.find((i) => i.id === id) || null : null;
   };
 
-  /* Bulan terakhir yang punya data di antara semua indikator tahun aktif. */
-  const latestDataMonth = () => {
-    const y = yearData();
-    if (!y) return null;
-    let latest = 0;
-    y.indicators.forEach((ind) => {
-      ind.monthly.forEach((m) => {
-        if (m.performance !== null) latest = Math.max(latest, m.month);
-      });
-    });
-    return latest || null;
-  };
+  function monthHasActual(year, month) {
+    return (
+      year?.indicators.some(
+        (ind) => ind.monthly[month - 1]?.realisasi != null,
+      ) ?? false
+    );
+  }
 
-  /* Entri indikator untuk bulan yang sedang dipilih di header. */
+  function latestDataMonth(year) {
+    for (let month = 12; month >= 1; month--) {
+      if (monthHasActual(year, month)) return month;
+    }
+    return 1;
+  }
+
+  function entryStatus(entry) {
+    if (entry?.status) return entry.status;
+    return entry?.realisasi == null ? "none" : "incomplete";
+  }
+
   const selectedEntry = (ind) =>
     ind && state.month ? ind.monthly[state.month - 1] || null : null;
 
@@ -66,20 +63,20 @@ const Dashboard = (() => {
 
   const defOf = (id) => cfg.indicators.find((d) => d.id === id);
 
-  /* ---------- Header: tanggal update, banner data contoh ---------- */
   function renderMeta() {
     const meta = state.model.meta;
     $("lastUpdatedValue").textContent = ohsUtils.formatDate(meta.lastUpdated);
     $("mockBanner").hidden = !meta.isMockData;
   }
 
-  /* ---------- Kontrol (select) ---------- */
-  function renderControls() {
+  function renderControls(requestedYear = state.year) {
+    const previousYear = state.year;
     const years = Object.keys(state.model.years)
       .map(Number)
       .sort((a, b) => b - a);
 
-    // Pertahankan pilihan lama bila masih ada; jika tidak, pakai default; jika tidak, tahun terbaru.
+    // Jika tahun pilihan hilang, gunakan tahun bawaan atau tahun terbaru.
+    state.year = requestedYear;
     if (!years.includes(state.year)) {
       state.year = years.includes(cfg.defaultYear)
         ? cfg.defaultYear
@@ -97,18 +94,15 @@ const Dashboard = (() => {
       $(id).disabled = years.length === 0;
     });
 
-    // Bulan aktif harus punya data di tahun terpilih; jika tidak, pakai bulan terakhir yang tersedia.
     const y = yearData();
-    const monthHasData =
-      y &&
-      state.month !== null &&
-      y.indicators.some((ind) => {
-        const entry = ind.monthly[state.month - 1];
-        return (
-          entry && (entry.performance !== null || entry.realisasi !== null)
-        );
-      });
-    if (!monthHasData) state.month = latestDataMonth() || 1;
+    if (!y) {
+      state.month = null;
+    } else if (
+      state.month === null ||
+      (previousYear !== state.year && !monthHasActual(y, state.month))
+    ) {
+      state.month = latestDataMonth(y);
+    }
 
     $("monthSelect").innerHTML = cfg.monthsShort
       .map(
@@ -126,7 +120,17 @@ const Dashboard = (() => {
       .join("");
   }
 
-  /* ---------- KPI ---------- */
+  function trendBadge(value, previous, month) {
+    const delta = Math.round((value - previous) * 10) / 10;
+    const icon =
+      delta > 0 ? "arrow-up-right" : delta < 0 ? "arrow-down-right" : "minus";
+    const label =
+      delta === 0
+        ? "Tetap"
+        : `${delta > 0 ? "+" : "−"}${formatNumber(Math.abs(delta))} poin`;
+    return `<span class="kpi-trend"><i data-lucide="${icon}" aria-hidden="true"></i>${label} vs ${cfg.monthsShort[month - 1]}</span>`;
+  }
+
   function kpiCard(def, ind) {
     const current = selectedEntry(ind);
     const hasScore = current && current.performance !== null;
@@ -136,20 +140,10 @@ const Dashboard = (() => {
       ? `${formatNumber(current.performance)}<span class="unit">%</span>`
       : `&ndash;`;
 
-    let trend = "";
-    if (hasScore && prev) {
-      const delta =
-        Math.round((current.performance - prev.performance) * 10) / 10;
-      const icon =
-        delta > 0 ? "arrow-up-right" : delta < 0 ? "arrow-down-right" : "minus";
-      const text =
-        delta === 0
-          ? "Tetap"
-          : `${delta > 0 ? "+" : "−"}${formatNumber(Math.abs(delta))} poin`;
-      trend = `<span class="kpi-trend"><i data-lucide="${icon}" aria-hidden="true"></i>${text} vs ${cfg.monthsShort[prev.month - 1]}</span>`;
-    }
-
-    const meta = current ? Scoring.summaryText(def, current) : "";
+    const trend = prev
+      ? trendBadge(current.performance, prev.performance, prev.month)
+      : "";
+    const meta = Scoring.summaryText(def, current);
     const ytdLine =
       hasScore && cfg.scoring.showYtd && current.ytd
         ? `<div class="kpi-foot kpi-ytd">${esc(Scoring.ytdText(def, current.ytd))}</div>`
@@ -157,7 +151,7 @@ const Dashboard = (() => {
 
     const ariaLabel = hasScore
       ? `Lihat detail indikator ${def.name}, ${cfg.monthsLong[current.month - 1]} ${state.year}, skor ${formatNumber(current.performance)} persen, status ${statusDef(current.status).label}`
-      : `Lihat detail indikator ${def.name}, belum ada data untuk ${cfg.monthsLong[state.month - 1]} ${state.year}`;
+      : `Lihat detail indikator ${def.name}, ${cfg.monthsLong[state.month - 1]} ${state.year}, ${meta}`;
 
     const fullName =
       def.fullName && def.fullName !== def.name
@@ -176,7 +170,7 @@ const Dashboard = (() => {
           </div>
           <div class="kpi-value">${value}</div>
           <div class="kpi-bottom">
-            <div class="kpi-foot">${badge(current ? current.status : null)}${trend}</div>
+            <div class="kpi-foot">${badge(entryStatus(current))}${trend}</div>
             <div class="kpi-foot">${esc(meta)}</div>
             ${ytdLine}
             <div class="kpi-foot"><button type="button" class="kpi-more stretched-link" data-indicator-id="${esc(def.id)}" aria-haspopup="dialog" aria-label="${esc(ariaLabel)}">Lihat detail<i data-lucide="chevron-right" aria-hidden="true"></i></button></div>
@@ -198,24 +192,18 @@ const Dashboard = (() => {
       .join("");
 
     const monthName = cfg.monthsLong[state.month - 1];
-    const hasData = y.indicators.some((ind) => {
-      const entry = ind.monthly[state.month - 1];
-      return entry && (entry.performance !== null || entry.realisasi !== null);
-    });
-    $("periodLabel").textContent = hasData
+    $("periodLabel").textContent = monthHasActual(y, state.month)
       ? `${monthName} ${state.year}`
       : `${monthName} ${state.year} · belum ada data`;
   }
 
-  /* ---------- Skor total ----------
-     Skor bulan yang sedang dipilih di header. Bila kedelapan indikator belum
-     terisi pada bulan itu, skor total tidak ditampilkan (tidak memakai bulan lain). */
-  function renderTotal() {
+  // Skor total menunggu semua indikator pada bulan terpilih.
+  function renderTotal(totals) {
     const box = $("totalCard");
     const y = yearData();
     const month = state.month || 1;
-    const totals = y ? Scoring.totalByMonth(y.indicators) : [];
-    const totalsYtd = y ? Scoring.totalByMonth(y.indicators, "ytd") : [];
+    const totalsYtd =
+      y && cfg.scoring.showYtd ? Scoring.totalByMonth(y.indicators, "ytd") : [];
     const cur = totals[month - 1] || null;
     const hasTotal = cur && cur.total !== null;
     const monthName = cfg.monthsLong[month - 1];
@@ -234,17 +222,7 @@ const Dashboard = (() => {
     const status = hasTotal ? (main.passed ? "met" : "notMet") : null;
     const when = month === 1 ? monthName : `Januari–${monthName}`;
 
-    let trend = "";
-    if (hasTotal && prev && prev.total !== null) {
-      const delta = Math.round((main.total - prev.total) * 10) / 10;
-      const icon =
-        delta > 0 ? "arrow-up-right" : delta < 0 ? "arrow-down-right" : "minus";
-      const text =
-        delta === 0
-          ? "Tetap"
-          : `${delta > 0 ? "+" : "−"}${formatNumber(Math.abs(delta))} poin`;
-      trend = `<span class="kpi-trend"><i data-lucide="${icon}" aria-hidden="true"></i>${text} vs ${cfg.monthsShort[prev.month - 1]}</span>`;
-    }
+    const trend = prev ? trendBadge(main.total, prev.total, prev.month) : "";
 
     const basis = hasTotal
       ? useYtd
@@ -294,14 +272,7 @@ const Dashboard = (() => {
           </table>
         </details>`;
     } else {
-      const hasAnyData =
-        y &&
-        y.indicators.some((ind) => {
-          const entry = ind.monthly[month - 1];
-          return (
-            entry && (entry.realisasi !== null || entry.performance !== null)
-          );
-        });
+      const hasAnyData = monthHasActual(y, month);
       const message = hasAnyData
         ? `Skor total bulan ${esc(monthName)} ${yearLabel} belum dapat dihitung karena belum semua indikator terisi.`
         : `Belum ada data untuk bulan ${esc(monthName)} ${yearLabel}.`;
@@ -309,7 +280,7 @@ const Dashboard = (() => {
         <div class="total-main">
           <div class="total-label">${esc(cfg.scoring.totalLabel)}</div>
           <div class="total-value">&ndash;</div>
-          <div class="kpi-foot">${badge(null)}</div>
+          <div class="kpi-foot">${badge(hasAnyData ? "incomplete" : "none")}</div>
           <p class="total-sub">${message}</p>
           <p class="total-sub">${basis}</p>
         </div>`;
@@ -335,10 +306,10 @@ const Dashboard = (() => {
           </table>
         </div>
       </div>
-      ${details}`;
+      ${details}
+      <p class="total-note">Sumber aturan · ${esc(cfg.scoring.sourceNote)}</p>`;
   }
 
-  /* ---------- Ringkasan status ---------- */
   function renderSummary() {
     const list = $("summaryList");
     const sub = $("summarySub");
@@ -349,22 +320,21 @@ const Dashboard = (() => {
     }
     sub.textContent = `Status bulan ${cfg.monthsLong[state.month - 1]} ${state.year} dari tiap indikator.`;
 
-    const groups = { met: [], notMet: [], none: [] };
+    const groups = { met: [], notMet: [], incomplete: [], none: [] };
     cfg.indicators.forEach((def) => {
-      const ind = getIndicator(def.id);
-      const current = selectedEntry(ind);
-      const key =
-        current && groups[current.status] ? current.status : "none";
-      groups[key].push(def.name);
+      const current = selectedEntry(getIndicator(def.id));
+      groups[entryStatus(current)].push(def.name);
     });
 
-    const order = ["met", "notMet"].concat(groups.none.length ? ["none"] : []);
+    const order = Object.keys(groups).filter(
+      (key) => key === "met" || key === "notMet" || groups[key].length,
+    );
     list.innerHTML = order
       .map((key) => {
         const names = groups[key];
         return `
         <li>
-          ${badge(key === "none" ? null : key)}
+          ${badge(key)}
           <div class="summary-body">
             <div class="summary-names">${names.length ? esc(names.join(", ")) : "Tidak ada indikator"}</div>
           </div>
@@ -374,7 +344,6 @@ const Dashboard = (() => {
       .join("");
   }
 
-  /* ---------- Chart ---------- */
   function setChartEmpty(message) {
     if (state.chart) {
       state.chart.destroy();
@@ -412,7 +381,6 @@ const Dashboard = (() => {
       m.realisasi === null ? null : Scoring.actualText(def, m),
     );
 
-    // Sumbu Y tidak mulai dari 0 agar variasi terlihat; ini dicatat di bawah chart.
     const nums = values
       .filter((v) => v !== null)
       .concat(showTarget ? [ind.target] : []);
@@ -499,17 +467,15 @@ const Dashboard = (() => {
         },
       });
     }
-    state.chart.$statuses = statuses; // dipakai oleh tooltip
+    state.chart.$statuses = statuses;
     state.chart.$real = realisasiText;
 
-    // Catatan di bawah chart
     $("chartNote").textContent =
       (showTarget
         ? `Garis putus-putus = batas Tercapai (skor ${formatNumber(ind.target)}%). `
         : "") +
       "Titik: lingkaran = Tercapai, belah ketupat = Belum tercapai. Nilai per bulan (bukan kumulatif). Sumbu Y tidak dimulai dari 0.";
 
-    // Alternatif teks untuk pembaca layar
     $("trendChart").setAttribute(
       "aria-label",
       `Grafik garis tren skor bulanan ${def.name} tahun ${state.year}. Data lengkap tersedia di tabel tersembunyi di bawah grafik.`,
@@ -527,7 +493,6 @@ const Dashboard = (() => {
       .join("");
   }
 
-  /* ---------- Chart tren skor total (kartu Skor Safety Performance) ---------- */
   function setTotalChartEmpty(message) {
     if (state.totalChart) {
       state.totalChart.destroy();
@@ -544,9 +509,7 @@ const Dashboard = (() => {
     if (tbody) tbody.innerHTML = "";
   }
 
-  function renderTotalChart() {
-    const y = yearData();
-    const totals = y ? Scoring.totalByMonth(y.indicators) : [];
+  function renderTotalChart(totals) {
     const hasData = totals.some((t) => t.total !== null);
     if (!hasData) {
       setTotalChartEmpty("Belum ada data skor total untuk tahun ini.");
@@ -659,46 +622,25 @@ const Dashboard = (() => {
     }
   }
 
-  /* ---------- Popup detail KPI ----------
-     Klik kartu KPI -> popup: skor + status + realisasi, grafik (chartType dari config),
-     penjelasan hitungan, rumus, batas Tercapai, bobot. Skor dan status dihitung oleh
-     scoring.js dari aturan di ohsConfig.indicators; popup hanya menampilkannya. */
+  // Detail KPI
   const modal = { id: null, chart: null };
-  const textOrEmpty = (v) =>
-    v && String(v).trim()
-      ? esc(v)
-      : '<span class="kpi-note-empty">Belum ditetapkan</span>';
-
-  /* Kalimat penjelas: hitungan bulan itu dari Scoring.explain, plus baris YTD bila ada. */
-  function buildExplanation(def, latest) {
-    if (!latest)
-      return "Belum ada data untuk periode ini sehingga skor belum dapat dihitung.";
-    const ytd =
-      cfg.scoring.showYtd && latest.ytd
-        ? ` ${Scoring.ytdText(def, latest.ytd)}.`
-        : "";
-    return esc(
-      `Bulan ${cfg.monthsLong[latest.month - 1]} ${state.year}. ${Scoring.explain(def, latest.realisasi, latest.target)}${ytd}`,
-    );
-  }
 
   function modalBodyHtml(def, ind) {
     const current = selectedEntry(ind);
     const hasScore = current && current.performance !== null;
     const unit = '<span class="unit">%</span>';
-    const hasData = ind.monthly.some((m) => m.performance !== null);
+    const monthly = ind?.monthly ?? [];
+    const hasData = monthly.some((m) => m.performance !== null);
     const type = ["line", "bar", "doughnut"].includes(def.chartType)
       ? def.chartType
       : "line";
     const typeName = { line: "garis", bar: "batang", doughnut: "donat" }[type];
-    // Ada aturan yang masih asumsi sementara (menunggu konfirmasi unit OHS)?
-    const assumed = def.assumed;
 
     const headline = `
       <div class="kpi-headline">
         <div class="kpi-big">${hasScore ? formatNumber(current.performance) + unit : "&ndash;"}</div>
-        <div>${badge(hasScore ? current.status : null)}</div>
-        <div class="kpi-target">${current ? esc(Scoring.summaryText(def, current)) : "Target " + esc(Scoring.targetText(def))}</div>
+        <div>${badge(entryStatus(current))}</div>
+        <div class="kpi-target">${esc(Scoring.summaryText(def, current))}</div>
       </div>`;
 
     const note = {
@@ -712,42 +654,17 @@ const Dashboard = (() => {
       <h3 class="kpi-sec-title">Grafik bulanan ${state.year}</h3>
       ${
         hasData
-          ? `<div class="kpi-chart-wrap"><canvas id="kpiModalChart" role="img" aria-label="Grafik ${typeName} ${esc(def.name)} tahun ${state.year}. Data lengkap ada di tabel di bawah penjelasan."></canvas></div>
+          ? `<div class="kpi-chart-wrap"><canvas id="kpiModalChart" role="img" aria-label="Grafik ${typeName} ${esc(def.name)} tahun ${state.year}. Data lengkap ada di tabel setelah grafik."></canvas></div>
             <p class="chart-note">${note}</p>`
           : '<div class="state-box">Belum ada data untuk periode ini.</div>'
       }`;
-
-    const why = `
-      <section class="kpi-why" aria-labelledby="kpiWhyTitle">
-        <h3 class="kpi-sec-title" id="kpiWhyTitle">Mengapa nilainya demikian?</h3>
-        <p class="kpi-explain">${buildExplanation(def, current)}</p>
-        ${def.explanationTemplate && String(def.explanationTemplate).trim() ? `<p class="kpi-explain">${esc(def.explanationTemplate)}</p>` : ""}
-        <dl class="kpi-notes">
-          <dt>Rumus</dt>
-          <dd>${textOrEmpty(def.formulaText)}</dd>
-          <dt>Batas Tercapai</dt><dd>${esc(Scoring.targetText(def, current ? current.target : null))}</dd>
-          <dt>Bobot skor total</dt><dd>${def.weight}%</dd>
-          <dt>Sumber aturan</dt><dd>${esc(cfg.scoring.sourceNote)}</dd>
-        </dl>
-        ${
-          assumed
-            ? '<div class="kpi-notice" role="note"><i data-lucide="triangle-alert" aria-hidden="true"></i><span>' +
-              esc(
-                def.assumedNote ||
-                  "Sebagian aturan indikator ini masih asumsi sementara menunggu konfirmasi unit OHS.",
-              ) +
-              "</span></div>"
-            : ""
-        }
-        ${state.model.meta.isMockData ? '<p class="kpi-mock">Ini data contoh: angka dan status hanya placeholder pengembangan.</p>' : ""}
-      </section>`;
 
     const table = `
       <h3 class="kpi-sec-title">Data per bulan ${state.year}</h3>
       <table class="table table-sm kpi-table">
         <caption class="visually-hidden">Realisasi bulanan, skor, dan status ${esc(def.name)} per bulan, tahun ${state.year}</caption>
         <thead><tr><th scope="col">Bulan</th><th scope="col">Realisasi</th><th scope="col">Skor</th><th scope="col">Status</th></tr></thead>
-        <tbody>${ind.monthly
+        <tbody>${monthly
           .map(
             (m) => `
           <tr${current && m.month === current.month ? ' class="is-latest"' : ""}>
@@ -761,7 +678,7 @@ const Dashboard = (() => {
         </tbody>
       </table>`;
 
-    return headline + chartBox + table;
+    return headline + chartBox + (monthly.length ? table : "");
   }
 
   function destroyModalChart() {
@@ -771,7 +688,7 @@ const Dashboard = (() => {
     }
   }
 
-  /* Digambar SETELAH popup tampil (canvas harus punya ukuran). */
+  // Gambar grafik setelah modal terbuka agar ukuran kanvas sudah tersedia.
   function drawModalChart() {
     const def = defOf(modal.id);
     const ind = getIndicator(modal.id);
@@ -794,7 +711,7 @@ const Dashboard = (() => {
       animation: { duration: 300 },
     };
 
-    /* ----- Donat: sebaran status per bulan (bukan "sisa menuju 100%") ----- */
+    // Setiap irisan mewakili jumlah bulan dengan status yang sama.
     if (type === "doughnut") {
       const keys = ["met", "notMet"];
       const counts = keys.map(
@@ -829,7 +746,6 @@ const Dashboard = (() => {
       return;
     }
 
-    /* ----- Garis / batang ----- */
     const prevYear = state.model.years[String(state.year - 1)];
     const prevInd = prevYear
       ? prevYear.indicators.find((i) => i.id === modal.id)
@@ -844,7 +760,7 @@ const Dashboard = (() => {
       .concat(hasPrev ? prevValues : [])
       .filter((v) => v !== null)
       .concat(target !== null ? [target] : []);
-    // Batang harus mulai dari 0; garis boleh dipotong agar variasi terlihat.
+    // Batang dimulai dari nol agar panjangnya dapat dibandingkan.
     const lowest = Math.min(...nums);
     const yMin =
       type === "bar"
@@ -915,7 +831,6 @@ const Dashboard = (() => {
         ...base,
         interaction: { mode: "index", intersect: false },
         plugins: {
-          // Legenda batang sengaja dimatikan (warna batang = status, dijelaskan di catatan).
           legend:
             type === "bar"
               ? { display: false }
@@ -961,7 +876,7 @@ const Dashboard = (() => {
   function openKpiModal(id) {
     const def = defOf(id);
     const ind = getIndicator(id);
-    if (!def || !ind) return;
+    if (!def) return;
     const current = selectedEntry(ind);
     modal.id = id;
     $("kpiDetailTitle").textContent = def.name;
@@ -975,8 +890,6 @@ const Dashboard = (() => {
     bootstrap.Modal.getOrCreateInstance($("kpiModal")).show();
   }
 
-  /* Dipasang sekali: klik kartu (tombol "Lihat detail" membentang di seluruh kartu),
-     gambar chart setelah tampil, bersihkan + kembalikan fokus saat ditutup. */
   function bindKpiModal() {
     const el = $("kpiModal");
     if (!el) return;
@@ -995,17 +908,17 @@ const Dashboard = (() => {
     });
   }
 
-  /* ---------- Render semua ---------- */
   function renderAll() {
-    renderTotal();
+    const year = yearData();
+    const totals = year ? Scoring.totalByMonth(year.indicators) : [];
+    renderTotal(totals);
     renderKpis();
     renderSummary();
     renderChart();
-    renderTotalChart();
+    renderTotalChart(totals);
     ohsUtils.icons();
   }
 
-  /* Dipanggil setiap kali data (re)load. */
   function render(model) {
     state.model = model;
     renderMeta();
@@ -1013,7 +926,6 @@ const Dashboard = (() => {
     renderAll();
   }
 
-  /* Dipasang sekali saat start. */
   function bindControls() {
     bindKpiModal();
     $("indicatorSelect").addEventListener("change", (e) => {
@@ -1025,9 +937,7 @@ const Dashboard = (() => {
       renderAll();
     });
     const onYear = (e) => {
-      state.year = Number(e.target.value);
-      $("yearSelect").value = $("yearSelectChart").value = String(state.year);
-      renderControls();
+      renderControls(Number(e.target.value));
       renderAll();
     };
     $("yearSelect").addEventListener("change", onYear);

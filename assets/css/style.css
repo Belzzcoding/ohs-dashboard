@@ -1,10 +1,3 @@
-/* ==========================================================
-   OHS — BASE STYLES (shared)
-   Dipakai oleh index.html (dashboard) dan dokumen.html.
-   Style khusus dashboard → dashboard.css
-   Style khusus dokumen    → dokumen.css
-   ========================================================== */
-
 :root {
   --navy: #0F172A;
   --blue: #2563EB;
@@ -46,7 +39,7 @@ body {
 h1, h2, h3 { margin: 0; }
 ul { list-style: none; margin: 0; padding: 0; }
 
-/* ---------- Fokus & aksesibilitas ---------- */
+/* Fokus keyboard */
 :focus-visible {
   outline: 3px solid var(--blue);
   outline-offset: 2px;
@@ -69,9 +62,7 @@ main:focus { outline: none; }
 }
 .skip-link:focus { top: 8px; }
 
-/* ==========================================================
-   SIDEBAR
-   ========================================================== */
+/* Navigasi samping */
 .sidebar {
   --bs-offcanvas-width: 288px;
   display: flex;
@@ -156,9 +147,7 @@ a.nav-item-link:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
   .app-main { margin-left: var(--sidebar-w); }
 }
 
-/* ==========================================================
-   HEADER
-   ========================================================== */
+/* Header */
 .app-main { min-width: 0; min-height: 100vh; display: flex; flex-direction: column; }
 
 .app-header {
@@ -284,9 +273,7 @@ a.nav-item-link:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
   .header-tools #refreshBtn svg { width: 16px; height: 16px; }
 }
 
-/* ==========================================================
-   KONTEN
-   ========================================================== */
+/* Konten utama */
 .content { flex: 1 1 auto; min-width: 0; padding: 16px; }
 @media (min-width: 768px) { .content { padding: 24px; } }
 @media (min-width: 1200px) { .content { padding: 24px 32px 32px; } }
@@ -316,7 +303,6 @@ a.nav-item-link:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
 }
 @media (min-width: 768px) { .card-panel { padding: 24px; } }
 
-/* ---------- Loading / error ---------- */
 .state-box {
   display: flex;
   align-items: center;
@@ -333,9 +319,7 @@ a.nav-item-link:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
 .state-title { font-weight: 600; }
 .state-sub { font-size: 0.8125rem; }
 
-/* ==========================================================
-   QUICK ACCESS (base)
-   ========================================================== */
+/* Akses cepat */
 .quick-card {
   position: relative;
   height: 100%;
@@ -370,7 +354,6 @@ a.quick-card:hover { border-color: var(--blue); background: var(--blue-light); c
 .quick-desc { margin-top: 2px; font-size: 0.8125rem; color: var(--text-2); overflow-wrap: anywhere; }
 .quick-ext { flex: 0 0 16px; width: 16px; height: 16px; margin-top: 2px; color: var(--text-2); }
 
-/* ---------- Footer ---------- */
 .app-footer {
   margin-top: 32px;
   padding: 16px 0 0;
@@ -380,7 +363,6 @@ a.quick-card:hover { border-color: var(--blue); background: var(--blue-light); c
   text-align: center;
 }
 
-/* ---------- Sidebar dapat dilipat di desktop (>= 1200px) ---------- */
 @media (min-width: 1200px) {
   .sidebar { transition: transform 0.2s ease, visibility 0s; }
   .app-main { transition: margin-left 0.2s ease; }
@@ -392,19 +374,14 @@ a.quick-card:hover { border-color: var(--blue); background: var(--blue-light); c
   .sidebar-collapsed .app-main { margin-left: 0; }
 }
 
-/* ---------- Kurangi gerak ---------- */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; }
 }
 
 
-/* ==========================================================
-    KOMPONEN BERSAMA (KPI, Chart, Mock Banner)
-    Dipakai oleh Dashboard & Karyawan
-   ========================================================== */
+/* Komponen bersama */
   
-/* ---------- Banner data contoh ---------- */
 .mock-banner {
   display: flex;
   align-items: flex-start;
@@ -420,7 +397,6 @@ a.quick-card:hover { border-color: var(--blue); background: var(--blue-light); c
 .mock-banner[hidden] { display: none; }
 .mock-banner svg { width: 16px; height: 16px; flex: 0 0 16px; margin-top: 2px; }
 
-/* ---------- Kartu KPI ---------- */
 .kpi-card {
   position: relative;
   height: 100%;
@@ -476,7 +452,6 @@ a.quick-card:hover { border-color: var(--blue); background: var(--blue-light); c
   color: var(--text-2);
 }
 
-/* Tombol stretched-link KPI */
 .kpi-more {
   display: inline-flex;
   align-items: center;
@@ -501,9 +476,8 @@ a.quick-card:hover { border-color: var(--blue); background: var(--blue-light); c
   .kpi-card.is-clickable:hover { transform: none; }
 }
 
-/* ---------- Grafik tren & filter ---------- */
 .chart-controls { display: flex; flex-wrap: wrap; gap: 8px 16px; }
-/* Nama unit/indikator bisa panjang: dropdown filter tidak dibatasi lebar 110px seperti di header. */
+/* Beri ruang untuk nama unit dan indikator yang panjang. */
 .chart-controls .tool-select { max-width: none; }
 .chart-wrap { position: relative; width: 100%; height: 380px; }
 .chart-wrap canvas { max-width: 100%; }
@@ -520,7 +494,6 @@ a.quick-card:hover { border-color: var(--blue); background: var(--blue-light); c
 .chart-empty[hidden] { display: none; }
 .chart-note { margin: 8px 0 0; font-size: 0.75rem; color: var(--text-2); }
 
-/* ---------- Popup rincian per unit ---------- */
 .kpi-modal .modal-content { border: 1px solid var(--border); border-radius: var(--radius); }
 @media (min-width: 576px) {
   .kpi-modal .modal-dialog-scrollable { height: auto; }
@@ -536,7 +509,6 @@ a.quick-card:hover { border-color: var(--blue); background: var(--blue-light); c
   .kpi-modal .modal-content { border: 0; border-radius: 0; }
 }
 
-/* ---------- Badge status ---------- */
 .badge-status {
   display: inline-flex;
   align-items: center;

@@ -1,6 +1,4 @@
-/* ---------- 1. Link eksternal OHS ----------
-  Kosongkan ("") bila belum ada. Kartu / menu dengan link kosong atau tidak valid otomatis dinonaktifkan (tidak ada link rusak).
-  Hanya URL berawalan https:// yang diterima.*/
+// Gunakan tautan HTTPS. Kosongkan untuk menonaktifkan kartu.
 const ohsLinks = {
   sertif:
     "https://www.google.com/url?q=https%3A%2F%2Fsemenindonesia.sharepoint.com%2F%3Af%3A%2Fr%2Fsites%2FOHS974%2FShared%2520Documents%2FFolder%2520OHS%2FSLO%2520SIO%2FSertifikasi%2520Personil%3Fd%3Dw2156c67a92144cf691992b21addaee3e%26csf%3D1%26web%3D1%26e%3DODS4LJ&sa=D&sntz=1&usg=AOvVaw1e831kGVsiWIxFYhfJcAZz",
@@ -10,10 +8,7 @@ const ohsLinks = {
   opex: "https://www.google.com/url?q=https%3A%2F%2Fsemenindonesia.sharepoint.com%2F%3Af%3A%2Fr%2Fsites%2FOHS974%2FShared%2520Documents%2FFolder%2520OHS%2FOPEX%2520%2526%2520CAPEX%3Fd%3Dwde755dfb831244d5bcc3c79b0faf9917%26csf%3D1%26web%3D1%26e%3DTYKiaY&sa=D&sntz=1&usg=AOvVaw1lK_bpyUjMqYEAtWkYeQhk",
 };
 
-/* ---------- 2a. Sumber data ----------
-  type "local"  : membaca assets/data/dashboard-data.json (data contoh)
-  type "sheets" : membaca CSV dari Google Sheets "Publish to web"
-  Jangan pernah menaruh API key / secret di sini. */
+// Pilih "local" untuk JSON atau "sheets" untuk CSV publik. Simpan kredensial di luar file ini.
 const dataSource = {
   type: "sheets",
   localUrl: "assets/data/dashboard-data.json",
@@ -21,15 +16,7 @@ const dataSource = {
     "https://docs.google.com/spreadsheets/d/e/2PACX-1vQQEHRyCcbOaZjCkiyn5RVcKeXMm3s4fC2c4yBxHT5YZUhK5o7kGCSTBtHMXJwH86sx0gdx-BqFN12W/pub?gid=646783527&single=true&output=csv",
 };
 
-/* ---------- 2b. Sumber data "Informasi Terkini" (Safety Alert + Jadwal) ----------
-  type "local"  : membaca assets/data/info.json (data contoh)
-  type "sheets" : membaca TAB Google Sheets terpisah (CSV "Publish to web")
-  Kolom tab info (baris pertama = header):
-    type, date, title, detail, expires
-    type=alert    : date = tanggal diperbarui, detail = isi peringatan, expires = batas tampil (boleh kosong)
-    type=schedule : date = tanggal kegiatan, title = nama kegiatan, detail = jam / tempat (boleh kosong)
-  Format tanggal WAJIB YYYY-MM-DD (format kolom sebagai teks / plain text di Sheets).
-  Jangan pernah menaruh API key / secret di sini. */
+// Kolom CSV info: type, date, title, detail, expires. Gunakan tanggal YYYY-MM-DD.
 const infoSource = {
   type: "sheets",
   localUrl: "assets/data/info.json",
@@ -49,20 +36,17 @@ const sotSource = {
   sheetsCsvUrl: "",
 };
 
-/* ---------- 3. Pengaturan tampilan ---------- */
 const ohsConfig = {
   defaultIndicator: "ltifr",
   defaultYear: 2026,
   showTargetLine: true,
 
-  // Fitur KPI detail (modal)
   kpiDetailEnabled: true,
 
-  /* Skor total resmi (Katalog KPI Generic 2026 - Safety Performance). */
   scoring: {
     capRateScore: false,
     capProgressScore: false,
-    showYtd: false, // true = tampilkan YTD di popup indikator; false = sembunyikan
+    showYtd: false, // Aktifkan setelah rumus YTD dikonfirmasi unit OHS.
     ytdNote:
       "YTD dihitung website dari data bulanan; rumus resmi YTD untuk indikator berbasis orang masih menunggu konfirmasi unit OHS.",
     totalTarget: 90,
@@ -70,7 +54,6 @@ const ohsConfig = {
     sourceNote: "Katalog KPI Generic 2026 – Safety Performance",
   },
 
-  /* Hanya 2 status: tercapai atau belum (tidak ada pita Warning di katalog). */
   statuses: {
     met: {
       label: "Tercapai",
@@ -83,6 +66,12 @@ const ohsConfig = {
       cls: "status-critical",
       color: "#DC2626",
       point: "rectRot",
+    },
+    incomplete: {
+      label: "Skor belum tersedia",
+      cls: "status-none",
+      color: "#94A3B8",
+      point: "circle",
     },
     none: {
       label: "Belum ada data",
@@ -121,17 +110,8 @@ const ohsConfig = {
     "Desember",
   ],
 
-  /* 8 indikator. id harus sama dengan kolom "indicator" di sheet.
-      weight         : bobot dalam skor total (jumlah semua = 100)
-      rule.type      : "zero" | "rate" | "progress"   (penjelasan di scoring.js)
-      rule.target    : (rate) batas realisasi; makin kecil makin baik
-      rule.passRatio : (progress) rasio realisasi/target agar Tercapai (default 1 = 100%)
-      rule.unit      : satuan realisasi
-      assumed        : true bila aturan masih ASUMSI sementara (menunggu unit OHS)
-      assumedNote    : kalimat yang tampil di popup bila assumed = true
-      formulaText    : rumus resmi (teks tampil di popup)
-      chartType      : "line" | "bar" | "doughnut" (grafik di popup)
-    Jenis "progress" (SOT, MCU, CAM, SSD) = jumlah ORANG. Targetnya berbeda tiap bulan dan diisi di kolom "target" di sheet, bukan di sini.  */
+  // Samakan id dengan kolom indicator di Sheets. Jumlah bobot harus 100%.
+  // Target progress diisi per bulan di Sheets, dalam jumlah orang.
   indicators: [
     {
       id: "zfr",
@@ -231,7 +211,6 @@ const ohsConfig = {
     },
   ],
 
-  /* Menu sidebar. */
   nav: [
     {
       id: "dashboard",
@@ -259,7 +238,6 @@ const ohsConfig = {
     },
   ],
 
-  /* Kartu KPI di halaman Karyawan. key = nama kolom hasil hitung (tetap, kontrak, total). */
   employeeKpis: [
     {
       key: "total",
@@ -287,7 +265,6 @@ const ohsConfig = {
     documents: [],
   },
 
-  // Menu pada halaman document
   documents: [
     {
       group: "Formulir",
@@ -570,7 +547,6 @@ const ohsConfig = {
     },
   ],
 
-  /* Kartu Quick Access */
   quickAccess: [
     {
       title: "Sertifikasi",
@@ -605,9 +581,7 @@ const ohsConfig = {
   ],
 };
 
-/* ---------- 4. Fungsi bantu kecil (dipakai banyak file) ---------- */
 const ohsUtils = {
-  /* Escape teks sebelum disisipkan ke innerHTML. */
   esc(value) {
     return String(value).replace(
       /[&<>"']/g,
@@ -622,7 +596,6 @@ const ohsUtils = {
     );
   },
 
-  /* Hanya https:// yang dianggap link valid (menolak javascript:, data:, http:). */
   isSafeUrl(value) {
     if (typeof value !== "string" || value.trim() === "") return false;
     try {
@@ -632,14 +605,13 @@ const ohsUtils = {
     }
   },
 
-  /* Ubah <i data-lucide="..."> menjadi SVG. Aman bila Lucide gagal dimuat. */
   icons() {
     if (window.lucide && typeof window.lucide.createIcons === "function") {
       window.lucide.createIcons();
     }
   },
 
-  /* "2026-10-06" -> "06 Oktober 2026" (tanpa objek Date agar bebas zona waktu). */
+  // Baca tanggal langsung agar zona waktu perangkat tidak menggeser hari.
   formatDate(iso) {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
     if (!m) return "-";
@@ -647,7 +619,6 @@ const ohsUtils = {
     return month ? `${m[3]} ${month} ${m[1]}` : "-";
   },
 
-  /* 95 -> "95", 92.5 -> "92,5" */
   formatNumber(n) {
     return String(Math.round(n * 10) / 10).replace(".", ",");
   },

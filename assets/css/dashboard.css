@@ -1,9 +1,3 @@
-/* ==========================================================
-   OHS — DASHBOARD STYLES
-   Dimuat hanya oleh index.html.
-   Bergantung pada style.css (variabel, layout dasar, header).
-   ========================================================== */
-
 .kpi-hint {
   margin-top: 8px; padding-top: 8px;
   border-top: 1px dashed var(--border);
@@ -12,9 +6,6 @@
 }
 .kpi-hint svg { width: 12px; height: 12px; }
 
-/* ==========================================================
-   RINGKASAN STATUS (base, sebelum layout v1.6)
-   ========================================================== */
 .summary-sub { margin: 0 0 8px; font-size: 0.8125rem; color: var(--text-2); }
 .summary-list li {
   display: flex;
@@ -33,10 +24,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ==========================================================
-    MODAL — DETAIL KPI
-   ========================================================== */
-
+/* Detail KPI */
 .kpi-headline { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
 .kpi-big { font-size: 2.5rem; font-weight: 700; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
 .kpi-big .unit { font-size: 0.5em; font-weight: 600; color: var(--text-2); }
@@ -46,15 +34,6 @@
 .kpi-chart-wrap { position: relative; width: 100%; height: 320px; }
 @media (max-width: 767.98px) { .kpi-chart-wrap { height: 260px; } .kpi-target { margin-left: 0; flex-basis: 100%; margin-top: 8px; background: none; padding: 0; } }
 
-.kpi-why { background: var(--bg); padding: 20px; border-radius: var(--radius); border: 1px solid var(--border); }
-.kpi-explain { font-size: 0.9375rem; line-height: 1.6; color: var(--text); margin-bottom: 16px; }
-.kpi-notes { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0 0 16px; font-size: 0.875rem; }
-.kpi-notes dt { color: var(--text-2); font-weight: 500; }
-.kpi-notes dd { margin: 0; color: var(--text); font-weight: 500; }
-.kpi-note-empty { color: var(--muted); font-style: italic; font-weight: 400; }
-.kpi-notice { display: flex; align-items: flex-start; gap: 8px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; padding: 12px; border-radius: 8px; font-size: 0.8125rem; margin-top: 16px; }
-.kpi-notice svg { flex: 0 0 16px; width: 16px; height: 16px; margin-top: 2px; }
-.kpi-mock { font-size: 0.75rem; color: var(--text-2); font-style: italic; margin-top: 12px; }
 
 .kpi-table th, .kpi-table td { vertical-align: middle; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 .kpi-table th:not(:first-child), .kpi-table td { text-align: right; }
@@ -62,15 +41,10 @@
 .kpi-table tr.is-latest { background-color: var(--blue-light); font-weight: 600; }
 .kpi-muted { color: var(--muted); font-style: italic; }
 
-/* ==========================================================
-   LAYOUT v1.6 — Jam WITA, kolom kanan, Safety Alert, Jadwal
-   ========================================================== */
-
-/* ---------- Jam & tanggal (subjudul di bawah judul halaman) ---------- */
 .clock { margin: 2px 0 0; font-size: 0.8125rem; line-height: 1.3; color: var(--text-2); }
 .clock time { font-variant-numeric: tabular-nums; }
 
-/* ---------- Susunan 2 kolom (>= 1200px), 1 kolom di bawahnya ---------- */
+/* Dua kolom mulai lebar 1200px. */
 .dash-main { display: flex; flex-direction: column; gap: 16px; }
 .dash-left, .dash-right { display: contents; }
 .dash-alert   { order: 1; }
@@ -84,7 +58,6 @@
   .dash-alert, .dash-trend, .dash-summary, .dash-schedule, .dash-quick { order: 0; }
 }
 
-/* ---------- Summary ringkas: ubin berdampingan ---------- */
 .summary-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
 .summary-list li,
 .summary-list li:last-child {
@@ -102,7 +75,7 @@
 .summary-list .summary-body { grid-column: 1 / -1; grid-row: 2; }
 .summary-list .summary-names { margin-top: 0; }
 
-/* ---------- Safety Alert ---------- */
+/* Peringatan keselamatan */
 .alert-card {
   padding: 16px;
   background: #FFFBEB;
@@ -116,7 +89,7 @@
 .alert-meta { margin: 8px 0 0; font-size: 0.75rem; color: #92400E; }
 .alert-meta:empty { display: none; }
 
-/* ---------- Jadwal Kegiatan ---------- */
+/* Jadwal kegiatan */
 .schedule-list li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .schedule-list li:first-child { padding-top: 0; }
 .schedule-list li:last-child { padding-bottom: 0; border-bottom: 0; }
@@ -138,7 +111,6 @@
 .info-empty { padding: 4px 0; font-size: 0.8125rem; color: var(--text-2); }
 .info-mock { margin: 12px 0 0; font-size: 0.75rem; color: var(--text-2); }
 
-/* ---------- Quick Access ringkas (di kolom kanan) ---------- */
 .quick-compact { --bs-gutter-x: 0.5rem; --bs-gutter-y: 0.5rem; }
 .quick-compact > [class*="col-"] { flex: 0 0 auto; width: 50%; }
 @media (min-width: 576px) and (max-width: 1199.98px) { .quick-compact > [class*="col-"] { width: 25%; } }
@@ -152,7 +124,7 @@
   clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
 
- /* ---------- KARTU SKOR TOTAL (halaman Dashboard) ---------- */
+ /* Skor total */
 .total-card {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(280px, 0.95fr);

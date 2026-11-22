@@ -1,15 +1,5 @@
-/* ==========================================================
-  data-service.js
-  Satu-satunya file yang tahu DARI MANA data berasal.
-
-  Bulan tanpa data = realisasi/performance null (BUKAN 0).
-  Skor dan status dihitung oleh scoring.js, aturannya ada di config.js.
-   ========================================================== */
-
 const DataService = (() => {
-  /* ---------- Normalisasi nilai ---------- */
-
-  /* "95", "95%", " 92,5 " -> angka; kosong / tidak valid -> null */
+  // Terima koma desimal dan akhiran %. Isian kosong menghasilkan null.
   function toNumber(value) {
     if (value === null || value === undefined) return null;
     if (typeof value === "number") return Number.isFinite(value) ? value : null;
@@ -19,13 +9,12 @@ const DataService = (() => {
     return Number.isFinite(n) ? n : null;
   }
 
-  /* Angka >= 0 atau null (negatif / kosong / bukan angka dianggap tidak ada). */
   const nonNegative = (v) => {
     const n = toNumber(v);
     return n !== null && n >= 0 ? n : null;
   };
 
-  /* Pastikan tiap indikator punya tepat 12 bulan, lalu hitung skor + status. */
+  // Sediakan 12 bulan agar posisi data pada grafik tetap sesuai kalender.
   function normalizeMonthly(rawMonthly, def) {
     const byMonth = {};
     (Array.isArray(rawMonthly) ? rawMonthly : []).forEach((m) => {
@@ -39,7 +28,7 @@ const DataService = (() => {
       const result = Scoring.evaluate(def, realisasi, target);
       return {
         month: i + 1,
-        realisasi, // tetap disimpan walau skor belum bisa dihitung (mis. target kosong)
+        realisasi, // Simpan realisasi meski target belum diisi.
         target,
         realisasiYtd: nonNegative(m.realisasi_ytd),
         performance: result ? result.score : null,
@@ -60,7 +49,6 @@ const DataService = (() => {
     return months;
   }
 
-  /* Validasi + rapikan model (dipakai oleh sumber lokal maupun Sheets). */
   function normalize(raw) {
     if (
       !raw ||
@@ -100,7 +88,6 @@ const DataService = (() => {
     };
   }
 
-  /* ---------- Sumber 1: JSON lokal ---------- */
   async function loadLocal() {
     const res = await fetch(dataSource.localUrl, { cache: "no-cache" });
     if (!res.ok)
@@ -110,8 +97,6 @@ const DataService = (() => {
     return normalize(await res.json());
   }
 
-  /* ---------- Sumber 2: Google Sheets (CSV hasil "Publish to web") ---------- */
-  /* Parser CSV kecil yang paham tanda kutip. Mengembalikan array of array. */
   function parseCsv(text) {
     const rows = [];
     let row = [];
@@ -151,7 +136,7 @@ const DataService = (() => {
     return rows.filter((r) => r.some((c) => String(c).trim() !== ""));
   }
 
-  /* Baris datar (satu baris = satu indikator-bulan) -> model bersarang. */
+  // Setiap baris CSV mewakili satu indikator dalam satu bulan.
   function fromRows(rows) {
     if (!rows.length) throw new Error("Sheet kosong.");
     const header = rows[0].map((h) => String(h).trim().toLowerCase());
@@ -168,7 +153,7 @@ const DataService = (() => {
       const year = toNumber(get("year"));
       const month = toNumber(get("month"));
       const id = String(get("indicator")).trim().toLowerCase();
-      if (!year || !(month >= 1 && month <= 12) || !id) return; // lewati baris rusak
+      if (!year || !(month >= 1 && month <= 12) || !id) return;
 
       const y = (years[year] = years[year] || { indicators: {} });
       const ind = (y.indicators[id] = y.indicators[id] || { id, monthly: [] });
@@ -203,7 +188,6 @@ const DataService = (() => {
     return fromRows(parseCsv(await res.text()));
   }
 
-  /* ---------- API publik ---------- */
   async function load() {
     return dataSource.type === "sheets" ? loadSheets() : loadLocal();
   }
