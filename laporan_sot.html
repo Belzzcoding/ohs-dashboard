@@ -103,6 +103,14 @@
                   <label for="sotSeksi" class="tool-label">Seksi / Regu Kerja</label>
                   <select id="sotSeksi" class="form-select form-select-sm tool-select"></select>
                 </div>
+                <div class="sot-filter-field" hidden>
+                  <label for="sotWorkgroup" class="tool-label">Workgroup</label>
+                  <select id="sotWorkgroup" class="form-select form-select-sm tool-select"></select>
+                </div>
+                <div class="sot-filter-field" hidden>
+                  <label for="sotLocation" class="tool-label">Lokasi</label>
+                  <select id="sotLocation" class="form-select form-select-sm tool-select"></select>
+                </div>
                 <div class="sot-filter-actions">
                   <button type="button" class="btn btn-sm btn-outline-secondary" id="sotReset">Reset</button>
                   <button type="submit" class="btn btn-sm btn-primary">Terapkan Filter</button>
@@ -161,12 +169,13 @@
               <p class="chart-note" id="observerNote"></p>
 
               <div class="sot-dept-summary" id="deptSummary"></div>
+              <button type="button" class="btn btn-sm btn-outline-primary mt-3" id="toggleDeptSummary" aria-controls="deptSummary" aria-expanded="false" hidden>Tampilkan semua departemen</button>
 
               <div class="visually-hidden">
                 <table id="observerTable">
                   <caption>Pengamat aktual dan target per departemen</caption>
                   <thead>
-                    <tr><th scope="col">Departemen</th><th scope="col">Target pengamat</th><th scope="col">Aktual pengamat</th><th scope="col">Kepatuhan</th></tr>
+                    <tr><th scope="col">Departemen</th><th scope="col">Target pengamat</th><th scope="col">Aktual pengamat</th><th scope="col">Realisasi</th></tr>
                   </thead>
                   <tbody></tbody>
                 </table>
@@ -248,22 +257,22 @@
             <div class="card-panel">
               <div class="section-head section-head-wrap">
                 <div>
-                  <h2 class="section-title" id="trendHeading">Tren Kepatuhan Pelaporan SOT</h2>
+                  <h2 class="section-title" id="trendHeading">Tren Realisasi Pelaporan SOT</h2>
                   <p class="section-meta mb-0" id="trendSub"></p>
                 </div>
                 <span class="badge-status status-none" id="trendBadge" hidden></span>
               </div>
 
               <div class="chart-wrap sot-chart-wrap">
-                <canvas id="trendChart" role="img" aria-label="Grafik tren kepatuhan pelaporan SOT bulanan"></canvas>
+                <canvas id="trendChart" role="img" aria-label="Grafik tren realisasi pelaporan SOT bulanan"></canvas>
                 <div class="chart-empty" id="trendEmpty" hidden>Belum ada data tren untuk pilihan ini.</div>
               </div>
               <p class="chart-note" id="trendNote"></p>
 
               <div class="visually-hidden">
                 <table id="trendTable">
-                  <caption>Tren kepatuhan pelaporan SOT per bulan</caption>
-                  <thead><tr><th scope="col">Bulan</th><th scope="col">Kepatuhan</th><th scope="col">Target minimum</th></tr></thead>
+                  <caption>Tren realisasi pelaporan SOT per bulan</caption>
+                  <thead><tr><th scope="col">Bulan</th><th scope="col">Realisasi</th><th scope="col">Target minimum</th></tr></thead>
                   <tbody></tbody>
                 </table>
               </div>

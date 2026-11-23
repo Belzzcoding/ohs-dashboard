@@ -415,6 +415,33 @@ a.sot-doc-item:hover { background: var(--blue-light); border-color: var(--blue);
   font-variant-numeric: tabular-nums;
 }
 .sot-modal-section { margin-top: 20px; }
+
+.sot-document-count {
+  margin: 0 0 10px;
+  color: var(--text-2);
+  font-size: .875rem;
+}
+
+.sot-document-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sot-document-grid li {
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-monospace, monospace;
+  font-size: .8125rem;
+  overflow-wrap: anywhere;
+}
 .sot-modal-section h3 {
   margin: 0 0 8px;
   font-size: 0.9375rem;

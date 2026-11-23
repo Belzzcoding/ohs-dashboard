@@ -10,10 +10,16 @@ const Sot = (function () {
   const LIMIT = Number.isFinite(Number(sotCfg.departmentLimit))
     ? Number(sotCfg.departmentLimit)
     : 5;
+  const MOBILE_DEPT_LIMIT = 8;
+  const mobileViewport = window.matchMedia("(max-width: 767.98px)");
 
   const state = {
     rows: [],
     employeeRows: [],
+    employeeMock: false,
+    index: null,
+    detail: null,
+    request: 0,
     meta: { isMockData: false, lastUpdated: null },
     latestPeriod: null,
     filters: {
@@ -23,11 +29,13 @@ const Sot = (function () {
       seksi: "all",
     },
     showAll: false,
+    showAllDepartmentCards: false,
     charts: { observer: null, ratio: null, trend: null },
   };
 
-  const fmt = (n) => Number(n).toLocaleString("id-ID");
-  const pct = (n) => (Number.isFinite(n) ? `${ohsUtils.formatNumber(n)}%` : "–");
+  const fmt = (n) => (Number.isFinite(n) ? n.toLocaleString("id-ID") : "–");
+  const pct = (n) =>
+    Number.isFinite(n) ? `${ohsUtils.formatNumber(n)}%` : "–";
   const periodKey = (year, month) => year * 12 + month;
   const periodText = (p) =>
     p ? `${cfg.monthsLong[p.month - 1]} ${p.year}` : "-";
@@ -40,7 +48,7 @@ const Sot = (function () {
     const n = toNumber(v);
     return n !== null && n >= 0 ? n : null;
   };
-  const complianceOf = (actual, target) =>
+  const realizationOf = (actual, target) =>
     target > 0 ? (actual / target) * 100 : 100;
   const ratioOf = (part, total) => (total > 0 ? (part / total) * 100 : 0);
   const shortName = (name) =>
@@ -62,9 +70,7 @@ const Sot = (function () {
 
   const periodOptionValue = (p) => `${p.year}-${p.month}`;
   const periodRows = (p) =>
-    p
-      ? state.rows.filter((r) => r.year === p.year && r.month === p.month)
-      : [];
+    p ? state.rows.filter((r) => r.year === p.year && r.month === p.month) : [];
   const matchesActiveFilters = (r) =>
     (state.filters.department === "all" ||
       r.department === state.filters.department) &&
@@ -81,7 +87,7 @@ const Sot = (function () {
     const done = rows.reduce((n, r) => n + r.selesai, 0);
     const process = rows.reduce((n, r) => n + r.proses, 0);
     const totalObs = safe + unsafe;
-    const compliance = complianceOf(actual, target);
+    const realization = realizationOf(actual, target);
     return {
       target,
       actual,
@@ -90,11 +96,11 @@ const Sot = (function () {
       done,
       process,
       totalObs,
-      compliance,
+      realization,
       safePct: ratioOf(safe, totalObs),
       donePct: ratioOf(done, unsafe),
       processPct: ratioOf(process, unsafe),
-      below: compliance < MIN,
+      below: realization < MIN,
     };
   }
 
@@ -111,8 +117,7 @@ const Sot = (function () {
       }))
       .sort(
         (a, b) =>
-          b.actual - a.actual ||
-          a.department.localeCompare(b.department, "id"),
+          b.actual - a.actual || a.department.localeCompare(b.department, "id"),
       );
   }
 
@@ -209,17 +214,176 @@ const Sot = (function () {
     return latest || null;
   }
 
-  async function fetchSotData() {
-    if (sotSource.type === "sheets") {
-      if (!ohsUtils.isSafeUrl(sotSource.sheetsCsvUrl)) {
+  const metrics = {
+    actual: "aktual_observer",
+    target: "target_observer",
+    safe: "observasi_aman",
+    unsafe: "observasi_tidak_aman",
+    done: "tindak_lanjut_selesai",
+    process: "tindak_lanjut_proses",
+  };
+
+  function records(csv, required, sheet) {
+    const header = (csv[0] || []).map((s) => s.trim().toLowerCase());
+    for (const field of required) {
+      if (!header.includes(field))
+        throw new Error(`Kolom '${field}' tidak ada di ${sheet}.`);
+    }
+    return csv
+      .slice(1)
+      .map((cells) =>
+        Object.fromEntries(
+          header.map((key, i) => [key, (cells[i] || "").trim()]),
+        ),
+      );
+  }
+
+  function workbookStats(row, required = []) {
+    const stats = {};
+    for (const [key, column] of Object.entries(metrics)) {
+      const raw = row[column];
+      const value = raw ? Number(raw) : null;
+      if (
+        value === null
+          ? required.includes(key)
+          : !Number.isSafeInteger(value) || value < 0
+      ) {
         throw new Error(
-          "sotSource.sheetsCsvUrl belum diisi dengan URL https:// yang valid.",
+          `Periksa angka '${column}' pada ${row.unit || row.periode}.`,
         );
       }
-      const res = await fetch(sotSource.sheetsCsvUrl, { cache: "no-cache" });
-      if (!res.ok)
-        throw new Error(`Gagal memuat Google Sheets (HTTP ${res.status})`);
-      const csv = DataService.parseCsv(await res.text());
+      stats[key] = value;
+    }
+    const { actual, target, safe, unsafe, done, process } = stats;
+    if (unsafe !== null && (done ?? 0) + (process ?? 0) > unsafe) {
+      throw new Error(
+        `Jumlah tindak lanjut melebihi observasi tidak aman pada ${row.unit || row.periode}.`,
+      );
+    }
+    stats.realization =
+      target > 0 && actual !== null ? realizationOf(actual, target) : null;
+    stats.totalObs = safe === null || unsafe === null ? null : safe + unsafe;
+    stats.safePct = ratioOf(safe, stats.totalObs);
+    stats.donePct = ratioOf(done, unsafe);
+    stats.processPct = ratioOf(process, unsafe);
+    return stats;
+  }
+
+  function readIndex(csv) {
+    const index = new Map();
+    for (const row of records(
+      csv,
+      ["periode", "url_csv", ...Object.values(metrics)],
+      "Indeks",
+    )) {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(row.periode)) {
+        throw new Error("Gunakan periode dalam format YYYY-MM di tab Indeks.");
+      }
+      const [year, month] = row.periode.split("-").map(Number);
+      const key = periodKey(year, month);
+      if (index.has(key))
+        throw new Error(`Periode ${row.periode} muncul dua kali di Indeks.`);
+      index.set(key, {
+        year,
+        month,
+        url: row.url_csv,
+        updated: row.last_updated,
+        stats: workbookStats(row),
+      });
+    }
+    return index;
+  }
+
+  async function fetchCsv(url, label) {
+    if (!ohsUtils.isSafeUrl(url))
+      throw new Error(`URL CSV ${label} kosong atau tidak valid.`);
+    const res = await fetch(url, { cache: "no-cache" });
+    if (!res.ok) throw new Error(`Gagal memuat ${label} (HTTP ${res.status}).`);
+    const text = await res.text();
+    if (text.trimStart().startsWith("<"))
+      throw new Error(`Gunakan URL CSV publik untuk ${label}.`);
+    return DataService.parseCsv(text);
+  }
+
+  const newScope = () => ({
+    total: null,
+    departments: new Map(),
+    workgroups: new Map(),
+    unsafeDocuments: new Map(),
+  });
+
+  function addUnsafeDocument(scope, department, number) {
+    if (!scope.unsafeDocuments.has(department)) {
+      scope.unsafeDocuments.set(department, new Set());
+    }
+    scope.unsafeDocuments.get(department).add(number);
+  }
+
+  async function fetchMonth(entry) {
+    const label = periodText(entry);
+    const csv = await fetchCsv(entry.url, label);
+    const detail = { all: newScope(), locations: new Map() };
+    detail.hasDocuments = (csv[0] || []).some(
+      (field) => field.trim().toLowerCase() === "nomor_dokumen",
+    );
+    for (const row of records(
+      csv,
+      ["jenis_rekap", "unit", ...Object.values(metrics)],
+      label,
+    )) {
+      const location = row.lokasi || "";
+      let scope = detail.all;
+      if (location) {
+        if (!detail.locations.has(location))
+          detail.locations.set(location, newScope());
+        scope = detail.locations.get(location);
+      }
+      const kind = row.jenis_rekap.toLowerCase();
+      if (kind === "dokumen_tidak_aman" && row.unit && row.nomor_dokumen) {
+        addUnsafeDocument(scope, row.unit, row.nomor_dokumen);
+        if (location)
+          addUnsafeDocument(detail.all, row.unit, row.nomor_dokumen);
+        continue;
+      }
+      if (kind === "total" && !scope.total) {
+        scope.total = workbookStats(row, ["actual", "safe", "unsafe"]);
+        continue;
+      }
+      const isDept = kind === "departemen";
+      const units = isDept ? scope.departments : scope.workgroups;
+      if (
+        (!isDept && kind !== "workgroup") ||
+        !row.unit ||
+        units.has(row.unit)
+      ) {
+        throw new Error(`Periksa jenis rekap dan unit pada tab ${label}.`);
+      }
+      units.set(
+        row.unit,
+        workbookStats(row, isDept ? ["actual"] : ["safe", "unsafe"]),
+      );
+    }
+    if (
+      !detail.all.total ||
+      [...detail.locations.values()].some((scope) => !scope.total)
+    ) {
+      throw new Error(`Baris total tidak lengkap pada tab ${label}.`);
+    }
+    return detail;
+  }
+
+  async function fetchSotData() {
+    if (sotSource.type === "sheets") {
+      const csv = await fetchCsv(sotSource.sheetsCsvUrl, "Laporan SOT");
+      const header = (csv[0] || []).map((v) => v.trim().toLowerCase());
+      if (header.includes("periode") || header.includes("url_csv")) {
+        return { index: readIndex(csv), rows: [], meta: {}, isMock: false };
+      }
+      if (header.includes("jenis_rekap")) {
+        throw new Error(
+          "sheetsCsvUrl harus berisi URL CSV tab Indeks. Simpan URL bulanan di kolom url_csv.",
+        );
+      }
       const rows = cleanRows(rowsFromCsv(csv));
       return {
         isMock: false,
@@ -244,7 +408,8 @@ const Sot = (function () {
   }
 
   async function fetchEmployeeRows() {
-    if (typeof employeeSource === "undefined") return [];
+    if (typeof employeeSource === "undefined")
+      return { rows: [], isMock: false };
     if (employeeSource.type === "sheets") {
       if (!ohsUtils.isSafeUrl(employeeSource.sheetsCsvUrl)) {
         throw new Error(
@@ -264,7 +429,7 @@ const Sot = (function () {
         if (header.indexOf(name) === -1)
           throw new Error(`Kolom '${name}' tidak ada di sheet karyawan.`);
       });
-      return cleanEmployeeRows(
+      const rows = cleanEmployeeRows(
         csv.slice(1).map((cells) => {
           const row = {};
           names.forEach((name) => {
@@ -273,6 +438,7 @@ const Sot = (function () {
           return row;
         }),
       );
+      return { rows, isMock: false };
     }
 
     const res = await fetch(employeeSource.localUrl, { cache: "no-cache" });
@@ -281,7 +447,10 @@ const Sot = (function () {
         `Gagal memuat ${employeeSource.localUrl} (HTTP ${res.status})`,
       );
     const json = await res.json();
-    return cleanEmployeeRows(json.rows);
+    return {
+      rows: cleanEmployeeRows(json.rows),
+      isMock: Boolean(json.meta?.isMockData),
+    };
   }
 
   function cleanEmployeeRows(list) {
@@ -321,9 +490,7 @@ const Sot = (function () {
       };
     }
     const keys = [
-      ...new Set(
-        state.employeeRows.map((r) => periodKey(r.year, r.month)),
-      ),
+      ...new Set(state.employeeRows.map((r) => periodKey(r.year, r.month))),
     ].sort((a, b) => a - b);
     if (!keys.length) return null;
     const before = keys.filter((k) => k <= selectedKey).pop();
@@ -377,7 +544,10 @@ const Sot = (function () {
         icon: "users",
         value: employee ? fmt(employee.total) : "–",
         unit: employee ? "orang" : "",
-        foot: employeeFoot,
+        foot:
+          employee && state.employeeMock
+            ? employeeFoot + " · Data contoh"
+            : employeeFoot,
       }),
       kpiCard({
         name: "Total Observasi",
@@ -407,16 +577,23 @@ const Sot = (function () {
         icon: "triangle-alert",
         value: fmt(agg.unsafe),
         unit: "temuan",
-        foot: `Selesai ${fmt(agg.done)} · Proses ${fmt(agg.process)}`,
+        foot:
+          agg.done === null && agg.process === null
+            ? "Tindak lanjut belum tersedia"
+            : `Selesai ${fmt(agg.done)} · Proses ${fmt(agg.process)}`,
         valueClass: "sot-value-danger",
       }),
       kpiCard({
-        name: "Kepatuhan Observer",
+        name: "Realisasi Pengamat",
         desc: "Aktual terhadap target",
         icon: "target",
-        value: pct(agg.compliance),
-        foot: `${fmt(agg.actual)} / ${fmt(agg.target)} orang · target min. ${fmt(MIN)}%`,
-        badge: statusBadge(agg.compliance >= MIN),
+        value: pct(agg.realization),
+        foot:
+          agg.target === null
+            ? `${fmt(agg.actual)} pengamat · Target belum tersedia`
+            : `${fmt(agg.actual)} / ${fmt(agg.target)} orang · target min. ${fmt(MIN)}%`,
+        badge:
+          agg.realization === null ? "" : statusBadge(agg.realization >= MIN),
       }),
     ];
     $("kpiGrid").innerHTML = cards.join("");
@@ -426,6 +603,8 @@ const Sot = (function () {
     const canvas = $("observerChart");
     const empty = $("observerChartEmpty");
     const hasData = deptList.length > 0;
+    const hasTarget = deptList.some((dept) => Number.isFinite(dept.target));
+    $("minTargetLegend").textContent = fmt(MIN);
     empty.hidden = hasData;
     canvas.hidden = !hasData;
     $("observerSub").textContent = hasData
@@ -439,7 +618,7 @@ const Sot = (function () {
             <th scope="row">${esc(d.department)}</th>
             <td>${fmt(d.target)}</td>
             <td>${fmt(d.actual)}</td>
-            <td>${pct(d.compliance)}</td>
+            <td>${pct(d.realization)}</td>
           </tr>`,
       )
       .join("");
@@ -458,11 +637,11 @@ const Sot = (function () {
       return;
     }
 
-    const mobile = window.matchMedia("(max-width: 767.98px)").matches;
+    const mobile = mobileViewport.matches;
     const labels = deptList.map((d) => chartLabel(d.department));
     const targetData = deptList.map((d) => d.target);
     const actualData = deptList.map((d) => d.actual);
-    const pctData = deptList.map((d) => d.compliance);
+    const pctData = deptList.map((d) => d.realization);
     const maxPct = Math.max(
       110,
       Math.ceil(Math.max(...pctData) / 10) * 10 + 10,
@@ -494,7 +673,7 @@ const Sot = (function () {
       : [
           {
             type: "line",
-            label: "Kepatuhan",
+            label: "Realisasi",
             data: pctData,
             borderColor: "#D97706",
             backgroundColor: "#D97706",
@@ -564,7 +743,7 @@ const Sot = (function () {
                 ? `${ctx.dataset.label}: ${pct(ctx.raw)}`
                 : `${ctx.dataset.label}: ${fmt(ctx.raw)} orang`,
             afterBody: (items) =>
-              `Kepatuhan: ${pct(deptList[items[0].dataIndex].compliance)}`,
+              `Realisasi: ${pct(deptList[items[0].dataIndex].realization)}`,
           },
         },
       },
@@ -619,7 +798,7 @@ const Sot = (function () {
               position: "right",
               title: {
                 display: true,
-                text: "Kepatuhan (%)",
+                text: "Realisasi (%)",
                 font: { family: "Inter", size: 10 },
                 color: "#64748B",
               },
@@ -634,40 +813,91 @@ const Sot = (function () {
       onClick: (_event, elements) => {
         if (!elements.length) return;
         const dept = deptList[elements[0].index];
-        if (dept) openDeptModal(dept.department, findDeptButton(dept.department));
+        if (dept)
+          openDeptModal(dept.department, findDeptButton(dept.department));
       },
     };
 
+    const singleDeptTargetLine = {
+      id: "singleDeptTargetLine",
+      afterDatasetsDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        const reference = datasets.find((dataset) => dataset.borderDash);
+        const y = scales.yPct.getPixelForValue(MIN);
+        ctx.save();
+        ctx.strokeStyle = reference.borderColor;
+        ctx.lineWidth = reference.borderWidth;
+        ctx.setLineDash(reference.borderDash);
+        ctx.beginPath();
+        ctx.moveTo(chartArea.left, y);
+        ctx.lineTo(chartArea.right, y);
+        ctx.stroke();
+        ctx.restore();
+      },
+    };
     state.charts.observer = new Chart(canvas, {
       type: "bar",
       data: { labels, datasets },
       options,
+      plugins: !mobile && labels.length === 1 ? [singleDeptTargetLine] : [],
     });
 
+    if (!hasTarget) {
+      $("observerNote").textContent = mobile
+        ? "Batang biru menunjukkan jumlah pengamat. Target departemen belum tersedia."
+        : "Target jumlah pengamat per departemen belum tersedia. Garis merah putus-putus menunjukkan batas minimum realisasi.";
+      return;
+    }
     $("observerNote").textContent = mobile
-      ? "Tampilan horizontal agar nama departemen terbaca. Angka kepatuhan tersedia pada ringkasan di bawah grafik."
-      : "Batang abu-abu = target pengamat; batang biru = aktual; garis kuning = kepatuhan; garis merah putus-putus = target minimum.";
+      ? "Tampilan horizontal agar nama departemen terbaca. Angka realisasi tersedia pada ringkasan di bawah grafik."
+      : "Batang abu-abu = target pengamat; batang biru = aktual; garis kuning = realisasi; garis merah putus-putus = target minimum.";
   }
 
   function renderDeptSummary(deptList) {
     $("deptSummary").innerHTML = deptList
       .map((d) => {
-        const below = d.compliance < MIN;
+        const below = d.realization !== null && d.realization < MIN;
         return `
-          <button type="button" class="sot-dept-btn${below ? " is-below" : ""}" data-dept="${esc(d.department)}" aria-haspopup="dialog" aria-label="Lihat rincian ${esc(d.department)}, kepatuhan ${pct(d.compliance)}">
+          <button type="button" class="sot-dept-btn${below ? " is-below" : ""}" data-dept="${esc(d.department)}" aria-haspopup="dialog" aria-label="Lihat rincian ${esc(d.department)}, realisasi ${pct(d.realization)}">
             <span class="sot-dept-name" title="${esc(d.department)}">${esc(shortName(d.department))}</span>
-            <span class="sot-dept-pct">${pct(d.compliance)}</span>
+            <span class="sot-dept-pct">${pct(d.realization)}</span>
             <span class="sot-dept-count">${fmt(d.actual)} / ${fmt(d.target)} orang</span>
             ${below ? '<span class="sot-dept-flag"><i data-lucide="triangle-alert" aria-hidden="true"></i>Di bawah target</span>' : ""}
           </button>`;
       })
       .join("");
+    syncDepartmentCards();
+  }
+
+  function syncDepartmentCards() {
+    const cards = $("deptSummary").children;
+    const toggle = $("toggleDeptSummary");
+    const canExpand =
+      mobileViewport.matches && cards.length > MOBILE_DEPT_LIMIT;
+    const collapsed = canExpand && !state.showAllDepartmentCards;
+
+    for (const [index, card] of Array.from(cards).entries()) {
+      const hidden = collapsed && index >= MOBILE_DEPT_LIMIT;
+      card.classList.toggle("d-none", hidden);
+      if (hidden && card === document.activeElement) {
+        toggle.hidden = false;
+        toggle.focus();
+      }
+    }
+    if (!canExpand && toggle === document.activeElement) {
+      cards[MOBILE_DEPT_LIMIT - 1]?.focus();
+    }
+    toggle.hidden = !canExpand;
+    toggle.setAttribute("aria-expanded", String(canExpand && !collapsed));
+    toggle.textContent = collapsed
+      ? `Tampilkan semua departemen (${fmt(cards.length)})`
+      : "Tampilkan lebih sedikit";
   }
 
   function distributionRow(dept) {
     const safePct = ratioOf(dept.safe, dept.totalObs);
     const unsafePct = dept.totalObs > 0 ? 100 - safePct : 0;
-    const below = dept.compliance < MIN;
+    const below = dept.realization !== null && dept.realization < MIN;
     return `
       <button type="button" class="sot-dist-row" data-dept="${esc(dept.department)}" aria-haspopup="dialog" aria-label="Lihat rincian ${esc(dept.department)}">
         <span class="sot-dist-top">
@@ -683,22 +913,28 @@ const Sot = (function () {
         <span class="sot-dist-meta">
           <span><span class="sot-dot sot-dot-safe"></span>Aman: ${fmt(dept.safe)} (${pct(safePct)})</span>
           <span><span class="sot-dot sot-dot-unsafe"></span>Tidak aman: ${fmt(dept.unsafe)} (${pct(unsafePct)})</span>
-          <span class="sot-dist-status${below ? " is-below" : ""}">
+          ${
+            state.index
+              ? ""
+              : `<span class="sot-dist-status${below ? " is-below" : ""}">
             <i data-lucide="${below ? "triangle-alert" : "check"}" aria-hidden="true"></i>
             ${below ? "Di bawah target" : "Di atas target"}
-          </span>
+          </span>`
+          }
         </span>
       </button>`;
   }
 
   function renderDistribution(deptList, period) {
+    const group = state.index ? "Workgroup" : "departemen";
     const shown = state.showAll ? deptList : deptList.slice(0, LIMIT);
     const button = $("showAllDepts");
     button.hidden = deptList.length <= LIMIT;
     button.textContent = state.showAll
       ? "Tampilkan lebih sedikit"
-      : `Tampilkan semua departemen (${deptList.length})`;
-    $("distributionSub").textContent = `${periodText(period)} · ${deptList.length} departemen`;
+      : `Tampilkan semua ${group} (${deptList.length})`;
+    $("distributionSub").textContent =
+      `${periodText(period)} · ${deptList.length} ${group}`;
     $("distributionList").innerHTML = shown.map(distributionRow).join("");
 
     $("distributionTable").querySelector("tbody").innerHTML = deptList
@@ -778,15 +1014,19 @@ const Sot = (function () {
 
   function renderFollowup(agg) {
     $("followupTotal").textContent = `${fmt(agg.unsafe)} temuan tidak aman`;
+    if (agg.done === null || agg.process === null) {
+      $("followupBody").textContent =
+        agg.done === null && agg.process === null
+          ? "Status tindak lanjut belum tersedia."
+          : `Selesai: ${fmt(agg.done)} · Proses: ${fmt(agg.process)}. Status belum lengkap.`;
+      return;
+    }
     if (agg.unsafe === 0) {
       $("followupBody").innerHTML =
         '<p class="sot-followup-note">Tidak ada temuan tidak aman pada periode ini.</p>';
       return;
     }
-    const pending = Math.max(
-      0,
-      agg.unsafe - agg.done - agg.process,
-    );
+    const pending = Math.max(0, agg.unsafe - agg.done - agg.process);
     $("followupBody").innerHTML = `
       <div class="sot-followup-head">
         <span>Total temuan tidak aman</span>
@@ -817,26 +1057,35 @@ const Sot = (function () {
     const months = cfg.monthsShort;
     const points = months.map((_label, index) => {
       const month = index + 1;
+      if (state.index)
+        return state.index.get(periodKey(year, month))?.stats ?? null;
       const rows = state.rows.filter(
         (r) => r.year === year && r.month === month && matchesActiveFilters(r),
       );
       return rows.length ? aggregate(rows) : null;
     });
-    const hasData = points.some(Boolean);
+    const hasData = points.some((p) => Number.isFinite(p?.realization));
     const latestIndex = points.reduce(
-      (last, point, index) => (point ? index : last),
+      (last, point, index) =>
+        Number.isFinite(point?.realization) ? index : last,
       -1,
     );
 
     $("trendEmpty").hidden = hasData;
     $("trendChart").hidden = !hasData;
-    $("trendSub").textContent = `${trendFilterLabel()} · Januari sampai Desember ${year} · target min. ${fmt(MIN)}%`;
+    $("trendEmpty").textContent = state.index
+      ? "Realisasi belum tersedia untuk tahun ini."
+      : "Belum ada data tren untuk pilihan ini.";
+    $("trendSub").textContent =
+      `${state.index ? "Seluruh perusahaan" : trendFilterLabel()} · Januari sampai Desember ${year} · target min. ${fmt(MIN)}%`;
 
     if (latestIndex >= 0) {
       const latest = points[latestIndex];
       $("trendBadge").hidden = false;
-      $("trendBadge").className = `badge-status ${latest.compliance >= MIN ? "status-good" : "status-critical"}`;
-      $("trendBadge").textContent = `Bulan ${cfg.monthsLong[latestIndex]}: ${pct(latest.compliance)}`;
+      $("trendBadge").className =
+        `badge-status ${latest.realization >= MIN ? "status-good" : "status-critical"}`;
+      $("trendBadge").textContent =
+        `Bulan ${cfg.monthsLong[latestIndex]}: ${pct(latest.realization)}`;
     } else {
       $("trendBadge").hidden = true;
     }
@@ -846,7 +1095,7 @@ const Sot = (function () {
         (point, index) => `
           <tr>
             <th scope="row">${cfg.monthsLong[index]}</th>
-            <td>${point ? pct(point.compliance) : "Belum ada data"}</td>
+            <td>${point ? pct(point.realization) : "Belum ada data"}</td>
             <td>${pct(MIN)}</td>
           </tr>`,
       )
@@ -866,16 +1115,11 @@ const Sot = (function () {
       return;
     }
 
-    const values = points.map((point) =>
-      point ? point.compliance : null,
-    );
+    const values = points.map((point) => (point ? point.realization : null));
     const dataCount = values.filter((v) => Number.isFinite(v)).length;
-    const maxValue = Math.max(
-      110,
-      ...values.filter((v) => Number.isFinite(v)),
-    );
+    const maxValue = Math.max(110, ...values.filter((v) => Number.isFinite(v)));
     $("trendNote").textContent =
-      `Garis biru = kepatuhan bulanan; garis merah putus-putus = target minimum.` +
+      `Garis biru = realisasi bulanan; garis merah putus-putus = target minimum.` +
       (dataCount === 1 ? " Hanya satu bulan berisi data." : "");
 
     state.charts.trend = new Chart($("trendChart"), {
@@ -884,7 +1128,7 @@ const Sot = (function () {
         labels: months,
         datasets: [
           {
-            label: "Kepatuhan",
+            label: "Realisasi",
             data: values,
             borderColor: "#2563EB",
             backgroundColor: "#2563EB",
@@ -975,8 +1219,6 @@ const Sot = (function () {
       .join("");
   }
 
- 
-
   function renderLastUpdated() {
     $("lastUpdatedValue").textContent = state.meta.lastUpdated
       ? formatDate(state.meta.lastUpdated)
@@ -998,7 +1240,138 @@ const Sot = (function () {
     return `Menampilkan ${fmt(departmentCount)} departemen · ${active.join(" · ")}`;
   }
 
+  function unitOptions(id, units, label) {
+    const values = [...units.keys()].sort((a, b) => a.localeCompare(b, "id"));
+    const previous = $(id).value;
+    $(id).innerHTML =
+      `<option value="all">Semua ${label}</option>` +
+      values
+        .map((v) => `<option value="${esc(v)}">${esc(v)}</option>`)
+        .join("");
+    $(id).value = units.has(previous) ? previous : "all";
+  }
+
+  function locationScope(location) {
+    return state.detail.locations.get(location) ?? state.detail.all;
+  }
+
+  function syncLocationFilters() {
+    const { departments, workgroups } = locationScope($("sotLocation").value);
+    unitOptions("sotDepartment", departments, "departemen");
+    unitOptions("sotWorkgroup", workgroups, "Workgroup");
+  }
+
+  function selectedUnits(units, selected) {
+    return [...units]
+      .filter(([name]) => selected === "all" || selected === name)
+      .map(([department, stats]) => ({ department, ...stats }));
+  }
+
+  function workbookDepartments() {
+    return selectedUnits(
+      locationScope(state.filters.location).departments,
+      state.filters.department,
+    ).sort(
+      (a, b) =>
+        b.actual - a.actual || a.department.localeCompare(b.department, "id"),
+    );
+  }
+
+  function workbookDistribution() {
+    const units = selectedUnits(
+      locationScope(state.filters.location).workgroups,
+      state.filters.workgroup,
+    );
+    units.sort(
+      (a, b) =>
+        b.totalObs - a.totalObs ||
+        a.department.localeCompare(b.department, "id"),
+    );
+    renderDistribution(units, state.filters.period);
+  }
+
+  function renderWorkbook() {
+    if (!state.detail) return;
+    const { period, department, workgroup, location } = state.filters;
+    const { total, departments, workgroups } = locationScope(location);
+    const observer = department === "all" ? total : departments.get(department);
+    const observations =
+      workgroup === "all" ? total : workgroups.get(workgroup);
+    const stats = {
+      ...observations,
+      actual: observer.actual,
+      target: observer.target,
+      realization: observer.realization,
+    };
+    $("periodLabel").textContent = periodText(period);
+    const locationText = location === "all" ? "Semua lokasi" : location;
+    $("sotFilterStatus").textContent =
+      `${locationText} · Pengamat: ${department === "all" ? "semua departemen" : department} · Observasi: ${workgroup === "all" ? "semua Workgroup" : workgroup}`;
+    $("sotData").hidden = false;
+    renderKpis(stats, period);
+    const depts = workbookDepartments();
+    renderObserverChart(depts, period);
+    renderDeptSummary(depts);
+    workbookDistribution();
+    renderRatio(stats);
+    renderFollowup(stats);
+    renderTrend(period);
+    ohsUtils.icons();
+  }
+
+  function showError(error) {
+    console.error("[Laporan SOT]", error);
+    $("stateError").querySelector(".state-sub").textContent =
+      error.message || "Periksa sumber data lalu coba lagi.";
+    $("stateError").hidden = false;
+  }
+
+  async function selectWorkbookMonth() {
+    const period = currentPeriod();
+    if (!period) return;
+    const request = ++state.request;
+    const entry = state.index.get(periodKey(period.year, period.month));
+    state.detail = null;
+    $("sotData").hidden = true;
+    $("stateError").hidden =
+      $("sotEmpty").hidden =
+      $("sotFilterEmpty").hidden =
+        true;
+    $("stateLoading").hidden = false;
+    $("sotFilterStatus").textContent = `Memuat ${periodText(period)}…`;
+    $("lastUpdatedValue").textContent = "–";
+    $("sotLocation").disabled =
+      $("sotDepartment").disabled =
+      $("sotWorkgroup").disabled =
+        true;
+    try {
+      const detail = await fetchMonth(entry);
+      if (request !== state.request) return;
+      state.detail = detail;
+      state.meta.lastUpdated = entry.updated;
+      renderLastUpdated();
+      unitOptions("sotLocation", detail.locations, "lokasi");
+      $("sotLocation").value = "all";
+      $("sotLocation").closest(".sot-filter-field").hidden =
+        !detail.locations.size;
+      syncLocationFilters();
+      $("sotWorkgroup").value = $("sotDepartment").value = "all";
+      $("sotLocation").disabled =
+        $("sotDepartment").disabled =
+        $("sotWorkgroup").disabled =
+          false;
+      applyFilters();
+    } catch (error) {
+      if (request !== state.request) return;
+      $("sotFilterStatus").textContent = `Gagal memuat ${periodText(period)}.`;
+      showError(error);
+    } finally {
+      if (request === state.request) $("stateLoading").hidden = true;
+    }
+  }
+
   function renderAll() {
+    if (state.index && state.filters.period) return renderWorkbook();
     const period = state.filters.period;
     if (!period) {
       $("sotData").hidden = true;
@@ -1047,7 +1420,9 @@ const Sot = (function () {
 
   function fillPeriods() {
     const keys = [
-      ...new Set(state.rows.map((r) => periodKey(r.year, r.month))),
+      ...(state.index
+        ? state.index.keys()
+        : new Set(state.rows.map((r) => periodKey(r.year, r.month)))),
     ].sort((a, b) => b - a);
     if (!keys.length) {
       state.latestPeriod = null;
@@ -1059,7 +1434,10 @@ const Sot = (function () {
     const periods = keys.map(toPeriod);
     state.latestPeriod = periods[0];
     $("sotPeriod").innerHTML = periods
-      .map((p) => `<option value="${periodOptionValue(p)}">${periodText(p)}</option>`)
+      .map(
+        (p) =>
+          `<option value="${periodOptionValue(p)}">${periodText(p)}</option>`,
+      )
       .join("");
     $("sotPeriod").value = periodOptionValue(state.latestPeriod);
   }
@@ -1075,8 +1453,7 @@ const Sot = (function () {
       values
         .map((v) => `<option value="${esc(v)}">${esc(v)}</option>`)
         .join("");
-    $("sotDepartment").value =
-      values.includes(previous) ? previous : "all";
+    $("sotDepartment").value = values.includes(previous) ? previous : "all";
     $("sotDepartment").closest(".sot-filter-field").hidden =
       values.length === 0;
   }
@@ -1087,9 +1464,7 @@ const Sot = (function () {
     const values = [
       ...new Set(
         periodRows(period)
-          .filter(
-            (r) => department === "all" || r.department === department,
-          )
+          .filter((r) => department === "all" || r.department === department)
           .map((r) => r.biro)
           .filter(Boolean),
       ),
@@ -1101,8 +1476,7 @@ const Sot = (function () {
         .map((v) => `<option value="${esc(v)}">${esc(v)}</option>`)
         .join("");
     $("sotBiro").value = values.includes(previous) ? previous : "all";
-    $("sotBiro").closest(".sot-filter-field").hidden =
-      values.length === 0;
+    $("sotBiro").closest(".sot-filter-field").hidden = values.length === 0;
   }
 
   function fillSeksi() {
@@ -1128,8 +1502,7 @@ const Sot = (function () {
         .map((v) => `<option value="${esc(v)}">${esc(v)}</option>`)
         .join("");
     $("sotSeksi").value = values.includes(previous) ? previous : "all";
-    $("sotSeksi").closest(".sot-filter-field").hidden =
-      values.length === 0;
+    $("sotSeksi").closest(".sot-filter-field").hidden = values.length === 0;
   }
 
   function syncFilters() {
@@ -1141,6 +1514,18 @@ const Sot = (function () {
   function resetFilters(render = true) {
     if (!state.latestPeriod) return;
     $("sotPeriod").value = periodOptionValue(state.latestPeriod);
+    if (state.index) {
+      if (
+        !state.detail ||
+        state.filters.period?.year !== state.latestPeriod.year ||
+        state.filters.period?.month !== state.latestPeriod.month
+      )
+        return selectWorkbookMonth();
+      $("sotLocation").value = "all";
+      syncLocationFilters();
+      $("sotDepartment").value = $("sotWorkgroup").value = "all";
+      return applyFilters();
+    }
     fillDepartments();
     $("sotDepartment").value = "all";
     fillBiro();
@@ -1155,18 +1540,22 @@ const Sot = (function () {
     const period = currentPeriod();
     state.filters = {
       period,
+      location: $("sotLocation").value || "all",
+      workgroup: $("sotWorkgroup").value || "all",
       department: $("sotDepartment").value || "all",
       biro: $("sotBiro").value || "all",
       seksi: $("sotSeksi").value || "all",
     };
     state.showAll = false;
+    state.showAllDepartmentCards = false;
     renderAll();
   }
 
   function findDeptButton(name) {
-    return [...document.querySelectorAll(".sot-dept-btn")].find(
+    const card = [...$("deptSummary").children].find(
       (button) => button.dataset.dept === name,
     );
+    return card?.classList.contains("d-none") ? $("toggleDeptSummary") : card;
   }
 
   function subdivisionGroups(rows) {
@@ -1188,9 +1577,63 @@ const Sot = (function () {
       );
   }
 
+  function unsafeDocumentsHtml(numbers) {
+    const documents = [...(numbers ?? [])].sort((a, b) =>
+      a.localeCompare(b, "id", { numeric: true }),
+    );
+    const list = documents.length
+      ? `<p class="sot-document-count">${fmt(documents.length)} nomor dokumen</p>
+         <ul class="sot-document-grid" role="list">${documents.map((number) => `<li>${esc(number)}</li>`).join("")}</ul>`
+      : "<p>Tidak ada dokumen tidak aman pada pilihan ini.</p>";
+    const body = state.detail.hasDocuments
+      ? list
+      : "<p>Daftar nomor dokumen belum tersedia untuk periode ini.</p>";
+    return `<section class="sot-modal-section"><h3>Nomor Dokumen Tidak Aman</h3>${body}</section>`;
+  }
+
   function openDeptModal(department, trigger) {
-    const period = state.filters.period;
+    const { period, location } = state.filters;
     if (!period) return;
+    if (state.index) {
+      if (!state.detail) return;
+      const scope = locationScope(location);
+      const isGroup = trigger?.closest("#distributionList");
+      const stats = (isGroup ? scope.workgroups : scope.departments).get(
+        department,
+      );
+      if (!stats) return;
+      $("deptModalTitle").textContent = department;
+      const locationText = location === "all" ? "Semua lokasi" : location;
+      $("deptModalSub").textContent =
+        `${isGroup ? "Workgroup" : "Departemen"} · ${periodText(period)} · ${locationText}`;
+      const values = isGroup
+        ? [
+            ["Total observasi", fmt(stats.totalObs)],
+            ["Aman", fmt(stats.safe)],
+            ["Tidak aman", fmt(stats.unsafe)],
+            ["Selesai", fmt(stats.done)],
+            ["Proses", fmt(stats.process)],
+          ]
+        : [
+            ["Aktual pengamat", fmt(stats.actual)],
+            ["Target pengamat", fmt(stats.target)],
+            ["Realisasi", pct(stats.realization)],
+          ];
+      $("deptModalBody").innerHTML = `<dl class="sot-modal-kpis">${values
+        .map(
+          ([label, value]) =>
+            `<div class="sot-modal-kpi"><dt>${label}</dt><dd>${value === "–" ? "Belum tersedia" : value}</dd></div>`,
+        )
+        .join("")}</dl>`;
+      if (!isGroup) {
+        $("deptModalBody").insertAdjacentHTML(
+          "beforeend",
+          unsafeDocumentsHtml(scope.unsafeDocuments.get(department)),
+        );
+      }
+      showDeptModal(trigger);
+      return;
+    }
     const rows = state.rows.filter(
       (r) =>
         r.year === period.year &&
@@ -1210,10 +1653,10 @@ const Sot = (function () {
             <td>${fmt(group.target)}</td>
             <td>${fmt(group.actual)}</td>
             <td>
-              <span class="${group.compliance < MIN ? "sot-status-below" : "sot-status-ok"}">
-                <i data-lucide="${group.compliance < MIN ? "triangle-alert" : "check"}" aria-hidden="true"></i>
-                ${pct(group.compliance)}
-                <span class="visually-hidden">${group.compliance < MIN ? "di bawah target" : "mencapai target"}</span>
+              <span class="${group.realization < MIN ? "sot-status-below" : "sot-status-ok"}">
+                <i data-lucide="${group.realization < MIN ? "triangle-alert" : "check"}" aria-hidden="true"></i>
+                ${pct(group.realization)}
+                <span class="visually-hidden">${group.realization < MIN ? "di bawah target" : "mencapai target"}</span>
               </span>
             </td>
             <td>${fmt(group.safe)}</td>
@@ -1225,12 +1668,13 @@ const Sot = (function () {
       .join("");
 
     $("deptModalTitle").textContent = department;
-    $("deptModalSub").textContent = `Rincian agregat ${periodText(period)} · ${fmt(rows.length)} baris biro/seksi`;
+    $("deptModalSub").textContent =
+      `Rincian agregat ${periodText(period)} · ${fmt(rows.length)} baris biro/seksi`;
     $("deptModalBody").innerHTML = `
       <div class="sot-modal-kpis">
         <div class="sot-modal-kpi"><span>Target pengamat</span><strong>${fmt(agg.target)}</strong></div>
         <div class="sot-modal-kpi"><span>Aktual pengamat</span><strong>${fmt(agg.actual)}</strong></div>
-        <div class="sot-modal-kpi"><span>Kepatuhan</span><strong>${pct(agg.compliance)}</strong></div>
+        <div class="sot-modal-kpi"><span>Realisasi</span><strong>${pct(agg.realization)}</strong></div>
         <div class="sot-modal-kpi"><span>Total observasi</span><strong>${fmt(agg.totalObs)}</strong></div>
         <div class="sot-modal-kpi"><span>Observasi aman</span><strong>${fmt(agg.safe)}</strong></div>
         <div class="sot-modal-kpi"><span>Tidak aman</span><strong class="sot-value-danger">${fmt(agg.unsafe)}</strong></div>
@@ -1248,7 +1692,7 @@ const Sot = (function () {
                 <th scope="col">Seksi</th>
                 <th scope="col">Target</th>
                 <th scope="col">Aktual</th>
-                <th scope="col">Kepatuhan</th>
+                <th scope="col">Realisasi</th>
                 <th scope="col">Aman</th>
                 <th scope="col">Tidak aman</th>
                 <th scope="col">Selesai</th>
@@ -1261,7 +1705,7 @@ const Sot = (function () {
                 <th scope="row" colspan="2">Total departemen</th>
                 <td>${fmt(agg.target)}</td>
                 <td>${fmt(agg.actual)}</td>
-                <td>${pct(agg.compliance)}</td>
+                <td>${pct(agg.realization)}</td>
                 <td>${fmt(agg.safe)}</td>
                 <td>${fmt(agg.unsafe)}</td>
                 <td>${fmt(agg.done)}</td>
@@ -1274,6 +1718,10 @@ const Sot = (function () {
       </div>`;
 
     ohsUtils.icons();
+    showDeptModal(trigger);
+  }
+
+  function showDeptModal(trigger) {
     const modalElement = $("deptModal");
     modalElement.addEventListener(
       "hidden.bs.modal",
@@ -1330,9 +1778,14 @@ const Sot = (function () {
       applyFilters();
     });
     $("sotPeriod").addEventListener("change", () => {
+      if (state.index) return selectWorkbookMonth();
       syncFilters();
     });
+    $("sotLocation").addEventListener("change", () => {
+      if (state.detail) syncLocationFilters();
+    });
     $("sotDepartment").addEventListener("change", () => {
+      if (state.index) return;
       fillBiro();
       fillSeksi();
     });
@@ -1343,12 +1796,21 @@ const Sot = (function () {
     $("sotEmptyReset").addEventListener("click", () => resetFilters());
     $("refreshBtn").addEventListener("click", load);
     $("retryBtn").addEventListener("click", load);
+    $("toggleDeptSummary").addEventListener("click", (event) => {
+      state.showAllDepartmentCards = !state.showAllDepartmentCards;
+      syncDepartmentCards();
+      if (state.showAllDepartmentCards && event.detail === 0) {
+        $("deptSummary").children[MOBILE_DEPT_LIMIT]?.focus();
+      }
+    });
     $("showAllDepts").addEventListener("click", () => {
       state.showAll = !state.showAll;
-      renderDistribution(
-        groupByDepartment(filteredRows()),
-        state.filters.period,
-      );
+      if (state.index) workbookDistribution();
+      else
+        renderDistribution(
+          groupByDepartment(filteredRows()),
+          state.filters.period,
+        );
       ohsUtils.icons();
     });
 
@@ -1366,11 +1828,13 @@ const Sot = (function () {
       $("filterToggle").setAttribute("aria-expanded", "false");
     });
 
-    let mobile = window.matchMedia("(max-width: 767.98px)").matches;
-    window.addEventListener("resize", () => {
-      const next = window.matchMedia("(max-width: 767.98px)").matches;
-      if (next === mobile) return;
-      mobile = next;
+    mobileViewport.addEventListener("change", () => {
+      syncDepartmentCards();
+      if (state.index) {
+        if (state.detail)
+          renderObserverChart(workbookDepartments(), state.filters.period);
+        return;
+      }
       if (!state.filters.period || !filteredRows().length) return;
       renderObserverChart(
         groupByDepartment(filteredRows()),
@@ -1381,27 +1845,53 @@ const Sot = (function () {
   }
 
   async function load() {
-    const firstLoad = state.rows.length === 0;
-    if (firstLoad) $("stateLoading").hidden = false;
+    const request = ++state.request;
+    const selected = $("sotPeriod").value;
+    $("sot").hidden = true;
+    $("stateLoading").hidden = false;
     $("stateError").hidden = true;
     $("refreshBtn").disabled = true;
     $("refreshBtn").classList.add("is-spinning");
 
     try {
-      const [sotData, employeeRows] = await Promise.all([
+      const [sotData, employeeData] = await Promise.all([
         fetchSotData(),
         fetchEmployeeRows().catch((error) => {
-          console.warn("[Laporan SOT] Data karyawan tidak dapat dimuat.", error);
-          return [];
+          console.warn(
+            "[Laporan SOT] Data karyawan tidak dapat dimuat.",
+            error,
+          );
+          return { rows: [], isMock: false };
         }),
       ]);
+      if (request !== state.request) return;
+      state.index = sotData.index ?? null;
+      state.detail = null;
       state.rows = sotData.rows;
       state.meta = sotData.meta;
-      state.employeeRows = employeeRows;
-      $("mockBanner").hidden = !sotData.isMockData;
+      state.employeeRows = employeeData.rows;
+      state.employeeMock = employeeData.isMock;
+      $("mockBanner").hidden = !sotData.isMock;
       $("sot").hidden = false;
       renderLastUpdated();
       fillPeriods();
+      $("sotDepartment").disabled = false;
+      $("sotWorkgroup").closest(".sot-filter-field").hidden = !state.index;
+      $("sotLocation").closest(".sot-filter-field").hidden = true;
+      $("sotBiro").closest(".sot-filter-field").hidden = Boolean(state.index);
+      $("sotSeksi").closest(".sot-filter-field").hidden = Boolean(state.index);
+      const scope = state.index ? "Workgroup" : "Departemen";
+      $("distributionHeading").textContent =
+        "Distribusi Observasi per " + scope;
+      $("distributionTable").caption.textContent =
+        "Distribusi observasi aman dan tidak aman per " + scope;
+      $("distributionTable").querySelector("th").textContent = scope;
+      if (state.latestPeriod && state.index) {
+        if ([...$("sotPeriod").options].some((o) => o.value === selected))
+          $("sotPeriod").value = selected;
+        $("sotDepartment").closest(".sot-filter-field").hidden = false;
+        return selectWorkbookMonth();
+      }
       if (state.latestPeriod) {
         resetFilters(false);
         applyFilters();
@@ -1411,11 +1901,9 @@ const Sot = (function () {
         renderAll();
       }
     } catch (error) {
-      console.error("[Laporan SOT]", error);
-      $("stateError").hidden = false;
-      if (firstLoad) $("sot").hidden = true;
+      if (request === state.request) showError(error);
     } finally {
-      $("stateLoading").hidden = true;
+      if (request === state.request) $("stateLoading").hidden = true;
       $("refreshBtn").disabled = false;
       $("refreshBtn").classList.remove("is-spinning");
       ohsUtils.icons();
@@ -1427,7 +1915,7 @@ const Sot = (function () {
       Chart.defaults.font.family = '"Inter", system-ui, sans-serif';
       Chart.defaults.color = "#64748B";
     }
-    
+
     startClock();
     bindControls();
     load();

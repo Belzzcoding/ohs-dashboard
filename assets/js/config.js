@@ -31,9 +31,10 @@ const employeeSource = {
 };
 
 const sotSource = {
-  type: "local",
+  type: "sheets",
   localUrl: "assets/data/sot.json",
-  sheetsCsvUrl: "",
+  sheetsCsvUrl:
+    "https://docs.google.com/spreadsheets/d/e/2PACX-1vR5hu40tgiRLtrxxEXa4Be8bR0ExprZszFBoP_CvlrPs7mxRH3iCxAd-aiDwlfYCFTU5lccbvdjwsXm/pub?gid=1311170342&single=true&output=csv",
 };
 
 const ohsConfig = {
