@@ -306,8 +306,7 @@ const Dashboard = (() => {
           </table>
         </div>
       </div>
-      ${details}
-      <p class="total-note">Sumber aturan · ${esc(cfg.scoring.sourceNote)}</p>`;
+      ${details}`;
   }
 
   function renderSummary() {
