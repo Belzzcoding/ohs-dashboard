@@ -344,6 +344,20 @@ const Dashboard = (() => {
       .join("");
   }
 
+  function targetLine(labels, value, label) {
+    return {
+      label,
+      data: labels.map(() => value),
+      borderColor: "#DC2626",
+      borderDash: [6, 6],
+      borderWidth: 1.5,
+      pointRadius: 0,
+      pointHoverRadius: 0,
+      order: -1,
+      fill: false,
+    };
+  }
+
   function setChartEmpty(message) {
     if (state.chart) {
       state.chart.destroy();
@@ -352,7 +366,7 @@ const Dashboard = (() => {
     $("trendChart").hidden = true;
     $("chartEmpty").textContent = message;
     $("chartEmpty").hidden = false;
-    $("chartNote").textContent = "";
+    $("trendLegend").hidden = true;
     $("chartTable").querySelector("tbody").innerHTML = "";
   }
 
@@ -408,16 +422,7 @@ const Dashboard = (() => {
       },
     ];
     if (showTarget) {
-      datasets.push({
-        label: "Batas Tercapai",
-        data: labels.map(() => ind.target),
-        borderColor: "#64748B",
-        borderDash: [6, 6],
-        borderWidth: 1.5,
-        pointRadius: 0,
-        pointHoverRadius: 0,
-        fill: false,
-      });
+      datasets.push(targetLine(labels, ind.target, "Batas Tercapai"));
     }
 
     if (state.chart) {
@@ -470,11 +475,10 @@ const Dashboard = (() => {
     state.chart.$statuses = statuses;
     state.chart.$real = realisasiText;
 
-    $("chartNote").textContent =
-      (showTarget
-        ? `Garis putus-putus = batas Tercapai (skor ${formatNumber(ind.target)}%). `
-        : "") +
-      "Titik: lingkaran = Tercapai, belah ketupat = Belum tercapai. Nilai per bulan (bukan kumulatif). Sumbu Y tidak dimulai dari 0.";
+    $("trendLegend").hidden = false;
+    $("trendTargetLegend").hidden = !showTarget;
+    if (showTarget)
+      $("trendTargetValue").textContent = `${formatNumber(ind.target)}%`;
 
     $("trendChart").setAttribute(
       "aria-label",
@@ -530,7 +534,8 @@ const Dashboard = (() => {
     const values = totals.map((t) => t.total);
     const selectedIndex = state.month - 1;
     const numbered = values.filter((v) => v !== null);
-    const lowest = Math.min(...numbered);
+    const target = cfg.scoring.totalTarget;
+    const lowest = Math.min(target, ...numbered);
     const ctx = canvas.getContext("2d");
     const gradient = ctx.createLinearGradient(0, 0, 0, 170);
     gradient.addColorStop(0, "rgba(37, 99, 235, 0.24)");
@@ -566,6 +571,7 @@ const Dashboard = (() => {
             pointBorderColor: "#FFFFFF",
             pointBorderWidth: 2,
           },
+          targetLine(labels, target, "Target minimum"),
         ],
       },
       options: {
@@ -581,7 +587,9 @@ const Dashboard = (() => {
               title: (items) =>
                 `${cfg.monthsLong[items[0].dataIndex]} ${state.year}`,
               label: (item) => {
-                const passed = item.raw >= cfg.scoring.totalTarget;
+                if (item.datasetIndex === 1)
+                  return `Target ≥ ${formatNumber(target)}%`;
+                const passed = totals[item.dataIndex].passed;
                 return `Skor total: ${formatNumber(item.raw)}% · ${statusDef(passed ? "met" : "notMet").label}`;
               },
             },
@@ -594,9 +602,16 @@ const Dashboard = (() => {
             ticks: { maxRotation: 0, autoSkip: true, font: { size: 10 } },
           },
           y: {
-            display: false,
             suggestedMin: Math.max(0, lowest - 5),
-            suggestedMax: 100,
+            suggestedMax: Math.max(100, target + 5),
+            border: { display: false },
+            grid: { color: "#E2E8F0", drawTicks: false },
+            ticks: {
+              maxTicksLimit: 5,
+              padding: 6,
+              font: { size: 10 },
+              callback: (value) => `${formatNumber(value)}%`,
+            },
           },
         },
       },
@@ -604,7 +619,7 @@ const Dashboard = (() => {
 
     canvas.setAttribute(
       "aria-label",
-      `Grafik tren skor total Safety Performance tahun ${state.year}. Bulan terpilih: ${cfg.monthsLong[selectedIndex]}. Data lengkap tersedia di tabel tersembunyi.`,
+      `Grafik tren skor total Safety Performance tahun ${state.year}. Target minimum ${formatNumber(target)} persen. Bulan terpilih: ${cfg.monthsLong[selectedIndex]}. Data lengkap tersedia di tabel tersembunyi.`,
     );
 
     const tbody = $("totalChartTable")?.querySelector("tbody");

@@ -50,7 +50,7 @@ const ohsConfig = {
     showYtd: false, // Aktifkan setelah rumus YTD dikonfirmasi unit OHS.
     ytdNote:
       "YTD dihitung website dari data bulanan; rumus resmi YTD untuk indikator berbasis orang masih menunggu konfirmasi unit OHS.",
-    totalTarget: 90,
+    totalTarget: 85,
     totalLabel: "Skor Safety Performance",
     sourceNote: "Katalog KPI Generic 2026 – Safety Performance",
   },

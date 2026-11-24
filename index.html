@@ -134,7 +134,20 @@
                   <canvas id="trendChart" role="img" aria-label="Grafik tren performa bulanan"></canvas>
                   <div class="chart-empty" id="chartEmpty" hidden>No performance data available for this period.</div>
                 </div>
-                <p class="chart-note" id="chartNote"></p>
+                <ul class="trend-legend" id="trendLegend" aria-label="Legenda grafik tren bulanan" hidden>
+                  <li id="trendTargetLegend">
+                    <span class="trend-legend-line" aria-hidden="true"></span>
+                    <span>Batas Tercapai (<span id="trendTargetValue"></span>)</span>
+                  </li>
+                  <li>
+                    <span class="trend-legend-point is-met" aria-hidden="true"></span>
+                    <span>Tercapai</span>
+                  </li>
+                  <li>
+                    <span class="trend-legend-point is-not-met" aria-hidden="true"></span>
+                    <span>Belum tercapai</span>
+                  </li>
+                </ul>
                 <!-- Alternatif teks untuk pembaca layar -->
                 <div class="visually-hidden">
                   <table id="chartTable">
