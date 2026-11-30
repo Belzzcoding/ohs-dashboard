@@ -7,18 +7,22 @@
   const $ = (id) => document.getElementById(id);
   const { esc, isSafeUrl } = ohsUtils;
 
-  /* ---------- Sidebar (menu dari ohsConfig.nav) ---------- */
   function renderNav() {
-    const current = document.body.dataset.page; // id halaman aktif (lihat ohsConfig.nav)
-    $("navList").innerHTML = ohsConfig.nav
-      .map((item) => {
-        const active = item.id === current;
-        return `<li><a class="nav-item-link${active ? " active" : ""}" href="${esc(item.href)}"${active ? ' aria-current="page"' : ""}>
+    const current = document.body.dataset.page;
+    $("navList").innerHTML =
+      ohsConfig.nav
+        .map((item) => {
+          const active = item.id === current;
+          return `<li><a class="nav-item-link${active ? " active" : ""}" href="${esc(item.href)}"${active ? ' aria-current="page"' : ""}>
         <i data-lucide="${item.icon}" aria-hidden="true"></i><span class="nav-label">${esc(item.label)}</span></a></li>`;
-      })
-      .join("");
+        })
+        .join("") +
+      `<li class="mt-3">
+        <form method="post" action="/api/ohs?action=logout">
+          <button class="btn btn-sm btn-outline-light w-100" type="submit">Keluar</button>
+        </form>
+      </li>`;
 
-    // Tutup drawer setelah memilih menu (di layar kecil).
     $("navList").addEventListener("click", (e) => {
       const sidebar = $("sidebar");
       if (e.target.closest("a") && sidebar.classList.contains("show")) {
@@ -28,13 +32,10 @@
     });
   }
 
-  /* ---------- Quick Access ---------- */
   function linkCardsHtml(items) {
     return items
       .map((q) => {
-        // Dukung dua bentuk:
-        //  - q.url      : URL langsung (khusus halaman Dokumen)
-        //  - q.linkKey  : key di ohsLinks (dipakai Quick Access)
+        // Dokumen memakai URL langsung. Akses cepat memakai kunci di ohsLinks.
         const raw = q.url ? q.url : q.linkKey ? ohsLinks[q.linkKey] : "";
         const ok = isSafeUrl(raw);
 
@@ -70,7 +71,6 @@
       .join("");
   }
 
-  /* ---------- Status: loading / error / dashboard ---------- */
   function setView(view) {
     $("stateLoading").hidden = view !== "loading";
     $("stateError").hidden = view !== "error";
@@ -81,7 +81,7 @@
     const btn = $("refreshBtn");
     btn.classList.add("is-spinning");
     btn.disabled = true;
-    // Saat pertama kali tampil loading penuh; saat refresh, dashboard lama tetap terlihat.
+    // Saat memuat ulang, tampilkan data lama sampai data baru siap.
     if ($("dashboard").hidden) setView("loading");
 
     try {
@@ -102,9 +102,6 @@
     }
   }
 
-  /* ---------- Tombol menu (hamburger) ----------
-    Di bawah 1200px  : membuka / menutup drawer Bootstrap.
-    Di 1200px ke atas: menyembunyikan / menampilkan sidebar lewat kelas body.sidebar-collapsed. */
   function initSidebarToggle() {
     const btn = $("menuToggle");
     const sidebar = $("sidebar");
@@ -131,7 +128,7 @@
       if (!desktop.matches) btn.focus();
     });
 
-    // Layar melebar ke desktop saat drawer terbuka: tutup drawer agar tidak tertinggal.
+    // Tutup drawer seluler saat beralih ke tata letak desktop.
     desktop.addEventListener("change", () => {
       const drawer = bootstrap.Offcanvas.getInstance(sidebar);
       if (desktop.matches && drawer) drawer.hide();
@@ -140,31 +137,38 @@
     sync();
   }
 
-  /* ---------- Pencarian & filter (halaman Dokumen) ----------
-    Pencarian: cocok dengan judul ATAU deskripsi kartu (tidak peka huruf besar/kecil).
-    Filter   : dropdown nama grup. Keduanya digabung (harus sama-sama cocok). */
-
   function initDocFilters() {
     const input = $("docSearch");
     const select = $("docGroupFilter");
     const groups = ohsConfig.documents;
     const total = groups.reduce((n, g) => n + (g.items || []).length, 0);
-    const norm = (s) => String(s || "").toLowerCase().trim();
+    const norm = (s) =>
+      String(s || "")
+        .toLowerCase()
+        .trim();
 
-    // Dropdown
-    select.innerHTML = '<option value="all">Semua grup</option>' + groups.map((g, i) => `<option value="${i}">${esc(g.group)}</option>`).join("");
+    select.innerHTML =
+      '<option value="all">Semua grup</option>' +
+      groups
+        .map((g, i) => `<option value="${i}">${esc(g.group)}</option>`)
+        .join("");
 
     function apply() {
       const q = norm(input.value);
-      const only = select.value;            // "all" atau nomor grup
+      const only = select.value;
 
-      const visible = groups.map((g, i) => ({
-        group: g.group,
-        items: (g.items || []).filter((item) =>
-        (only === "all" || String(i) === only) &&
-        (q === "" || norm(item.title).includes(q) || norm(item.desc).includes(q)))
-      }))
-      .filter((g) => g.items.length > 0);   // jika tanpa hasil = disembunyikan
+      const visible = groups
+        .map((g, i) => ({
+          group: g.group,
+          items: (g.items || []).filter(
+            (item) =>
+              (only === "all" || String(i) === only) &&
+              (q === "" ||
+                norm(item.title).includes(q) ||
+                norm(item.desc).includes(q)),
+          ),
+        }))
+        .filter((g) => g.items.length > 0);
 
       const count = visible.reduce((n, g) => n + g.items.length, 0);
       renderDocGroups("docsGrid", visible);
@@ -184,26 +188,25 @@
     apply();
   }
 
-  /* ---------- Start ---------- */
   document.addEventListener("DOMContentLoaded", () => {
     renderNav();
     initSidebarToggle();
     if ($("quickGrid")) renderLinkCards("quickGrid", ohsConfig.quickAccess);
     if ($("docsGrid")) initDocFilters();
 
-    // Bagian khusus halaman Dashboard
     if ($("dashboard")) {
       Dashboard.bindControls();
-      $("refreshBtn").addEventListener("click", () => { loadData(); Info.load(); });
+      $("refreshBtn").addEventListener("click", () => {
+        loadData();
+        Info.load();
+      });
       $("retryBtn").addEventListener("click", loadData);
       loadData();
       Info.start();
     }
-    
-    // bagian khusus halaman Karyawan
+
     if ($("employees")) Employees.start();
 
-    // bagian khusus halaman Laporan SOT
     if ($("sot")) Sot.start();
 
     ohsUtils.icons();

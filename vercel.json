@@ -1,0 +1,41 @@
+{
+    "$schema": "https://openapi.vercel.sh/vercel.json",
+    "framework": null,
+    "buildCommand": "node scripts/build-public.cjs",
+    "outputDirectory": "ohs-public-build",
+    "functions": {
+        "api/ohs.js": {
+        "includeFiles": "{dashboard.html,laporan_sot.html,dokumen.html,karyawan.html,assets/js/config.js,assets/data/*.json}"
+        }
+    },
+    "rewrites": [
+        {
+            "source": "/dashboard.html",
+            "destination": "/api/ohs?action=page&view=dashboard"
+        },
+        {
+            "source": "/dashboard",
+            "destination": "/api/ohs?action=page&view=dashboard"
+        },
+        {
+            "source": "/laporan_sot.html",
+            "destination": "/api/ohs?action=page&view=sot"
+        },
+        {
+            "source": "/dokumen.html",
+            "destination": "/api/ohs?action=page&view=documents"
+        },
+        {
+            "source": "/karyawan.html",
+            "destination": "/api/ohs?action=page&view=employees"
+        },
+        {
+            "source": "/assets/js/config.js",
+            "destination": "/api/ohs?action=page&view=config"
+        },
+        {
+            "source": "/assets/data/:name",
+            "destination": "/api/ohs?action=sample&file=:name"
+        }
+    ]
+}

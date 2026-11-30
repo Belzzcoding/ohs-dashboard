@@ -295,7 +295,7 @@ const Sot = (function () {
   }
 
   async function fetchCsv(url, label) {
-    if (!ohsUtils.isSafeUrl(url))
+    if (!ohsUtils.isDataUrl(url))
       throw new Error(`URL CSV ${label} kosong atau tidak valid.`);
     const res = await fetch(url, { cache: "no-cache" });
     if (!res.ok) throw new Error(`Gagal memuat ${label} (HTTP ${res.status}).`);
@@ -411,9 +411,9 @@ const Sot = (function () {
     if (typeof employeeSource === "undefined")
       return { rows: [], isMock: false };
     if (employeeSource.type === "sheets") {
-      if (!ohsUtils.isSafeUrl(employeeSource.sheetsCsvUrl)) {
+      if (!ohsUtils.isDataUrl(employeeSource.sheetsCsvUrl)) {
         throw new Error(
-          "employeeSource.sheetsCsvUrl belum diisi dengan URL https:// yang valid.",
+          "employeeSource.sheetsCsvUrl belum diarahkan ke API data internal.",
         );
       }
       const res = await fetch(employeeSource.sheetsCsvUrl, {

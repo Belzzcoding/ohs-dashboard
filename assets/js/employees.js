@@ -90,9 +90,9 @@ const Employees = (function () {
 
   async function fetchData() {
     if (employeeSource.type === "sheets") {
-      if (!ohsUtils.isSafeUrl(employeeSource.sheetsCsvUrl)) {
+      if (!ohsUtils.isDataUrl(employeeSource.sheetsCsvUrl)) {
         throw new Error(
-          "employeeSource.sheetsCsvUrl belum diisi dengan URL https:// yang valid.",
+          "employeeSource.sheetsCsvUrl belum diarahkan ke API data internal.",
         );
       }
       const res = await fetch(employeeSource.sheetsCsvUrl, {
@@ -244,8 +244,7 @@ const Employees = (function () {
     if (!state.latest) return;
     const def = cfg.employeeKpis.find((d) => d.key === key);
     $("empModalTitle").textContent = `Jumlah Karyawan per Unit: ${def.name}`;
-    $("empModalSub").textContent =
-      `Periode ${periodText(state.latest)}.`;
+    $("empModalSub").textContent = `Periode ${periodText(state.latest)}.`;
     $("empModalBody").innerHTML = unitTable(key);
 
     const modalEl = $("empModal");

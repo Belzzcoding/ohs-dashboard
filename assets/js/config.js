@@ -8,33 +8,30 @@ const ohsLinks = {
   opex: "https://www.google.com/url?q=https%3A%2F%2Fsemenindonesia.sharepoint.com%2F%3Af%3A%2Fr%2Fsites%2FOHS974%2FShared%2520Documents%2FFolder%2520OHS%2FOPEX%2520%2526%2520CAPEX%3Fd%3Dwde755dfb831244d5bcc3c79b0faf9917%26csf%3D1%26web%3D1%26e%3DTYKiaY&sa=D&sntz=1&usg=AOvVaw1lK_bpyUjMqYEAtWkYeQhk",
 };
 
-// Pilih "local" untuk JSON atau "sheets" untuk CSV publik. Simpan kredensial di luar file ini.
+// Pilih "local" untuk JSON atau "sheets" untuk API internal yang membaca Sheets privat.
 const dataSource = {
   type: "sheets",
   localUrl: "assets/data/dashboard-data.json",
-  sheetsCsvUrl:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vQQEHRyCcbOaZjCkiyn5RVcKeXMm3s4fC2c4yBxHT5YZUhK5o7kGCSTBtHMXJwH86sx0gdx-BqFN12W/pub?gid=646783527&single=true&output=csv",
+  sheetsCsvUrl: "/api/ohs?action=data&source=dashboard",
 };
 
 // Kolom CSV info: type, date, title, detail, expires. Gunakan tanggal YYYY-MM-DD.
 const infoSource = {
   type: "sheets",
   localUrl: "assets/data/info.json",
-  sheetsCsvUrl:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vQQEHRyCcbOaZjCkiyn5RVcKeXMm3s4fC2c4yBxHT5YZUhK5o7kGCSTBtHMXJwH86sx0gdx-BqFN12W/pub?gid=1980726919&single=true&output=csv",
+  sheetsCsvUrl: "/api/ohs?action=data&source=info",
 };
 
 const employeeSource = {
   type: "local",
   localUrl: "assets/data/employees.json",
-  sheetsCsvUrl: "",
+  sheetsCsvUrl: "/api/ohs?action=data&source=employees",
 };
 
 const sotSource = {
   type: "sheets",
   localUrl: "assets/data/sot.json",
-  sheetsCsvUrl:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vR5hu40tgiRLtrxxEXa4Be8bR0ExprZszFBoP_CvlrPs7mxRH3iCxAd-aiDwlfYCFTU5lccbvdjwsXm/pub?gid=1311170342&single=true&output=csv",
+  sheetsCsvUrl: "/api/ohs?action=data&source=sot",
 };
 
 const ohsConfig = {
@@ -52,6 +49,7 @@ const ohsConfig = {
       "YTD dihitung website dari data bulanan; rumus resmi YTD untuk indikator berbasis orang masih menunggu konfirmasi unit OHS.",
     totalTarget: 85,
     totalLabel: "Skor Safety Performance",
+    sourceNote: "Katalog KPI Generic 2026 – Safety Performance",
   },
 
   statuses: {
@@ -216,7 +214,7 @@ const ohsConfig = {
       id: "dashboard",
       label: "Dashboard",
       icon: "layout-dashboard",
-      href: "index.html",
+      href: "/dashboard.html",
     },
     {
       id: "reports",
@@ -582,6 +580,10 @@ const ohsConfig = {
 };
 
 const ohsUtils = {
+  isDataUrl(url) {
+    return typeof url === "string" && url.startsWith("/api/ohs?action=data&");
+  },
+
   esc(value) {
     return String(value).replace(
       /[&<>"']/g,

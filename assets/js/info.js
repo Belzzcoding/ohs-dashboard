@@ -1,23 +1,23 @@
 const Info = (() => {
-    const $ = (id) => document.getElementById(id);
-    const { esc } = ohsUtils;
-    const cfg = ohsConfig;
+  const $ = (id) => document.getElementById(id);
+  const { esc } = ohsUtils;
+  const cfg = ohsConfig;
 
   const TZ = "Asia/Makassar"; // Hari kegiatan mengikuti WITA di semua perangkat.
-    const DAY_SHORT = {
-        Sunday: "Min",
-        Monday: "Sen",
-        Tuesday: "Sel",
-        Wednesday: "Rab",
-        Thursday: "Kam",
-        Friday: "Jum",
-        Saturday: "Sab",
-    };
-    const MAX_SCHEDULE = 5;
+  const DAY_SHORT = {
+    Sunday: "Min",
+    Monday: "Sen",
+    Tuesday: "Sel",
+    Wednesday: "Rab",
+    Thursday: "Kam",
+    Friday: "Jum",
+    Saturday: "Sab",
+  };
+  const MAX_SCHEDULE = 5;
 
-    const state = { info: null, failed: false, renderedDay: null, timer: null };
+  const state = { info: null, failed: false, renderedDay: null, timer: null };
 
-    function witaParts(date) {
+  function witaParts(date) {
     const parts = {};
     new Intl.DateTimeFormat("en-US", {
       timeZone: TZ,
@@ -136,9 +136,9 @@ const Info = (() => {
     if (typeof infoSource === "undefined")
       throw new Error("infoSource belum ada di config.js");
     if (infoSource.type === "sheets") {
-      if (!ohsUtils.isSafeUrl(infoSource.sheetsCsvUrl))
+      if (!ohsUtils.isDataUrl(infoSource.sheetsCsvUrl))
         throw new Error(
-          "infoSource.sheetsCsvUrl belum diisi URL https:// yang valid.",
+          "infoSource.sheetsCsvUrl belum diarahkan ke API data internal.",
         );
 
       const res = await fetch(infoSource.sheetsCsvUrl, { cache: "no-cache" });

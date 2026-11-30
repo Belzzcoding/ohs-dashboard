@@ -177,9 +177,9 @@ const DataService = (() => {
   }
 
   async function loadSheets() {
-    if (!ohsUtils.isSafeUrl(dataSource.sheetsCsvUrl)) {
+    if (!ohsUtils.isDataUrl(dataSource.sheetsCsvUrl)) {
       throw new Error(
-        "dataSource.sheetsCsvUrl belum diisi dengan URL https:// yang valid.",
+        "dataSource.sheetsCsvUrl belum diarahkan ke API data internal.",
       );
     }
     const res = await fetch(dataSource.sheetsCsvUrl, { cache: "no-cache" });
