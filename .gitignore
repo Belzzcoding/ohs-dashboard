@@ -3,3 +3,5 @@ node_modules/
 *.log
 DESIGN.md
 PRD (1).md
+.env.local
+ohs-public-build/
