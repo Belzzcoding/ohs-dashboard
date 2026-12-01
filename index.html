@@ -5,24 +5,48 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Masuk · Dashboard OHS</title>
     <link rel="icon" type="image/png" href="/assets/img/logo-k3.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="/assets/css/style.css">
     <link rel="stylesheet" href="/assets/css/login.css">
     <script src="/assets/js/login.js" defer></script>
   </head>
-  <body>
+  <body class="login-page">
     <main class="login-panel" aria-labelledby="login-title">
-      <div class="login-brand">
-        <img src="/assets/img/logo-semen-tonasa.png" alt="" width="52" height="52">
-        <span>PT Semen Tonasa</span>
+      <div class="login-photo" aria-hidden="true">
+        <img src="/assets/img/login-pabrik.png" alt="" width="1920" height="1080">
       </div>
-      <h1 id="login-title">Dashboard OHS</h1>
-      <form method="post" action="/api/ohs?action=login">
-        <label for="username">Username</label>
-        <input id="username" name="username" autocomplete="username" autocapitalize="none" maxlength="100" required>
-        <label for="password">Password</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required>
-        <p id="login-feedback" role="alert" hidden></p>
-        <button type="submit">Masuk</button>
-      </form>
+      <section class="login-content">
+        <div class="login-brand">
+          <div class="login-brand-logos">
+            <img src="/assets/img/logo-semen-tonasa.png" alt="" width="44" height="44">
+            <img src="/assets/img/logo-k3.png" alt="Logo K3" width="44" height="44">
+          </div>
+          <div class="login-brand-text">
+            <span class="login-brand-name">PT. Semen Tonasa</span>
+            <span class="login-brand-unit">Unit Occupational Health &amp; Safety</span>
+          </div>
+        </div>
+        <h1 id="login-title">Login<br> Dashboard OHS</h1>
+        <form id="login-form" class="login-form" method="post" autocomplete="off" action="/api/ohs?action=login">
+          <div class="login-field">
+            <label for="username">Username</label>
+            <input id="username" name="username" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" required>
+          </div>
+          <div class="login-field">
+            <label for="password">Password</label>
+            <div class="login-password">
+              <input id="password" name="password" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="256" required>
+              <button type="button" class="login-password-toggle" id="login-password-toggle" aria-controls="password" aria-label="Tampilkan password" title="Tampilkan password" hidden>
+                <span class="login-eye" aria-hidden="true"><span class="login-eye-slash"></span></span>
+              </button>
+            </div>
+          </div>
+          <p id="login-feedback" role="alert" hidden></p>
+          <button class="login-submit" type="submit">Masuk</button>
+        </form>
+      </section>
     </main>
   </body>
 </html>
