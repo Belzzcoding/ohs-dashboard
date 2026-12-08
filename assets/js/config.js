@@ -1,7 +1,7 @@
 // Gunakan tautan HTTPS. Kosongkan untuk menonaktifkan kartu.
 const ohsLinks = {
   sertif:
-    "https://www.google.com/url?q=https%3A%2F%2Fsemenindonesia.sharepoint.com%2F%3Af%3A%2Fr%2Fsites%2FOHS974%2FShared%2520Documents%2FFolder%2520OHS%2FSLO%2520SIO%2FSertifikasi%2520Personil%3Fd%3Dw2156c67a92144cf691992b21addaee3e%26csf%3D1%26web%3D1%26e%3DODS4LJ&sa=D&sntz=1&usg=AOvVaw1e831kGVsiWIxFYhfJcAZz",
+    "https://docs.google.com/spreadsheets/d/1brzBt0L39TMkwHlmQyJsAyjaiO2jVRz7miPmeQMXdU4/edit?usp=sharing",
   p2k3: "https://www.google.com/url?q=https%3A%2F%2Fsemenindonesia.sharepoint.com%2F%3Af%3A%2Fr%2Fsites%2FOHS974%2FShared%2520Documents%2FFolder%2520OHS%2FP2K3%2FRapat%2520P2K3%3Fd%3Dw370800a11c7943cdb2a41864439c4e7e%26csf%3D1%26web%3D1%26e%3D3WRWDh&sa=D&sntz=1&usg=AOvVaw3lhOenNKoTkIN77HqRZsih",
   csms: "https://www.google.com/url?q=https%3A%2F%2Fsemenindonesia.sharepoint.com%2F%3Af%3A%2Fr%2Fsites%2FOHS974%2FShared%2520Documents%2FFolder%2520OHS%2FCSMS%3Fd%3Dw5bf9cf38bec54ddab55da51e8d5126e8%26csf%3D1%26web%3D1%26e%3D1f2CQ1&sa=D&sntz=1&usg=AOvVaw1B5yqv_NoI5ya9aDJ_sYfd",
   slo: "https://www.google.com/url?q=https%3A%2F%2Fsemenindonesia.sharepoint.com%2F%3Af%3A%2Fr%2Fsites%2FOHS974%2FShared%2520Documents%2FFolder%2520OHS%2FSLO%2520SIO%2FSLO%3Fd%3Dw2ab53e9d40da4f47b4d17dc671490673%26csf%3D1%26web%3D1%26e%3DbReFtn&sa=D&sntz=1&usg=AOvVaw3lFxjhsLUoq1JxLW-vYTGl",
@@ -23,7 +23,7 @@ const infoSource = {
 };
 
 const employeeSource = {
-  type: "local",
+  type: "sheets",
   localUrl: "assets/data/employees.json",
   sheetsCsvUrl: "/api/ohs?action=data&source=employees",
 };

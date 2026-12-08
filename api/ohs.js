@@ -4,148 +4,146 @@ const auth = require("../lib/auth.cjs");
 const { dataCsv, sheetValues } = require("../lib/sheets.cjs");
 
 const pages = {
-    dashboard: ["dashboard.html", "text/html"],
-    sot: ["laporan_sot.html", "text/html"],
-    documents: ["dokumen.html", "text/html"],
-    employees: ["karyawan.html", "text/html"],
-    config: ["assets/js/config.js", "text/javascript"],
+  dashboard: ["dashboard.html", "text/html"],
+  sot: ["laporan_sot.html", "text/html"],
+  documents: ["dokumen.html", "text/html"],
+  employees: ["karyawan.html", "text/html"],
+  config: ["assets/js/config.js", "text/javascript"],
 };
 const samples = new Set([
-    "dashboard-data.json",
-    "employees.json",
-    "info.json",
-    "sot.json",
+  "dashboard-data.json",
+  "employees.json",
+  "info.json",
+  "sot.json",
 ]);
 const periodPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 const sotMetrics = [
-    "aktual_observer",
-    "target_observer",
-    "observasi_aman",
-    "observasi_tidak_aman",
-    "tindak_lanjut_selesai",
-    "tindak_lanjut_proses",
+  "aktual_observer",
+  "target_observer",
+  "observasi_aman",
+  "observasi_tidak_aman",
+  "tindak_lanjut_selesai",
+  "tindak_lanjut_proses",
 ];
 const attempts = new Map();
 
 function send(res, status, body = "", contentType = "text/plain") {
-    res.statusCode = status;
-    res.setHeader("Content-Type", contentType + "; charset=utf-8");
-    res.end(body);
+  res.statusCode = status;
+  res.setHeader("Content-Type", contentType + "; charset=utf-8");
+  res.end(body);
 }
 
 function redirect(res, url) {
-    res.statusCode = 303;
-    res.setHeader("Location", url);
-    res.end();
+  res.statusCode = 303;
+  res.setHeader("Location", url);
+  res.end();
 }
 
 function rateLimited(req) {
-    const now = Date.now();
-    for (const [ip, attempt] of attempts) {
-        if (attempt.expires <= now) attempts.delete(ip);
-    }
-    const ip = process.env.VERCEL
-        ? req.headers["x-vercel-forwarded-for"]
-        : req.socket?.remoteAddress;
-    const key = typeof ip === "string" ? ip.split(",")[0].trim() : "unknown";
-    const current = attempts.get(key);
-    if (current) return ++current.count > 8;
-    if (attempts.size >= 2048) return true;
-        attempts.set(key, { count: 1, expires: now + 10 * 60 * 1000 });
-    return false;
+  const now = Date.now();
+  for (const [ip, attempt] of attempts) {
+    if (attempt.expires <= now) attempts.delete(ip);
+  }
+  const ip = process.env.VERCEL
+    ? req.headers["x-vercel-forwarded-for"]
+    : req.socket?.remoteAddress;
+  const key = typeof ip === "string" ? ip.split(",")[0].trim() : "unknown";
+  const current = attempts.get(key);
+  if (current) return ++current.count > 8;
+  if (attempts.size >= 2048) return true;
+  attempts.set(key, { count: 1, expires: now + 10 * 60 * 1000 });
+  return false;
 }
 
 async function formFields(req) {
-    if (
-        typeof req.body === "object" &&
-        req.body !== null &&
-        !Buffer.isBuffer(req.body)
-    ) {
-        return req.body;
+  if (
+    typeof req.body === "object" &&
+    req.body !== null &&
+    !Buffer.isBuffer(req.body)
+  ) {
+    return req.body;
+  }
+  let raw = req.body?.toString() || "";
+  if (req.body == null) {
+    for await (const chunk of req) {
+      raw += chunk;
+      if (Buffer.byteLength(raw) > 4096) return {};
     }
-    let raw = req.body?.toString() || "";
-    if (req.body == null) {
-        for await (const chunk of req) {
-        raw += chunk;
-        if (Buffer.byteLength(raw) > 4096) return {};
-        }
-    }
-    return Buffer.byteLength(raw) <= 4096
-        ? Object.fromEntries(new URLSearchParams(raw))
-        : {};
+  }
+  return Buffer.byteLength(raw) <= 4096
+    ? Object.fromEntries(new URLSearchParams(raw))
+    : {};
 }
 
 async function login(req, res) {
-    if (rateLimited(req)) return redirect(res, "/?login=slow");
-    const form = await formFields(req);
-    const username =
-        typeof form.username === "string" ? form.username.trim().toLowerCase() : "";
-    const password = form.password;
-    if (
-        !auth.usernamePattern.test(username) ||
-        typeof password !== "string" ||
-        !password ||
-        Buffer.byteLength(password) > 1024
-    )
+  if (rateLimited(req)) return redirect(res, "/?login=slow");
+  const form = await formFields(req);
+  const username =
+    typeof form.username === "string" ? form.username.trim().toLowerCase() : "";
+  const password = form.password;
+  if (
+    !auth.usernamePattern.test(username) ||
+    typeof password !== "string" ||
+    !password ||
+    Buffer.byteLength(password) > 1024
+  )
     return redirect(res, "/?login=invalid");
 
-    const [account] = await sheetValues("account", { username });
-    const active =
-        Boolean(account) &&
-        ["true", "aktif", "1"].includes(String(account?.[2]).trim().toLowerCase());
-        if (!(await auth.verifyPassword(password, active ? account[1] : null))) {
-            return redirect(res, "/?login=invalid");
-        }
-        res.setHeader("Set-Cookie", auth.sessionCookie(username));
-        return redirect(res, "/dashboard.html");
+  const [account] = await sheetValues("account", { username });
+  const active =
+    Boolean(account) &&
+    ["true", "aktif", "1"].includes(String(account?.[2]).trim().toLowerCase());
+  if (!(await auth.verifyPassword(password, active ? account[1] : null))) {
+    return redirect(res, "/?login=invalid");
+  }
+  res.setHeader("Set-Cookie", auth.sessionCookie(username));
+  return redirect(res, "/dashboard.html");
 }
 
 function columns(rows, wanted) {
-    const [header, ...values] = rows;
-    if (!header) return [];
-        const fields = header.map((cell) => String(cell).trim().toLowerCase());
-        const names = wanted.filter((name) => fields.includes(name));
-        return [
-            names,
-            ...values.map((row) => names.map((name) => row[fields.indexOf(name)])),
-        ];
-    }
+  const [header, ...values] = rows;
+  if (!header) return [];
+  const fields = header.map((cell) => String(cell).trim().toLowerCase());
+  const names = wanted.filter((name) => fields.includes(name));
+  return [
+    names,
+    ...values.map((row) => names.map((name) => row[fields.indexOf(name)])),
+  ];
+}
 
 async function getData(source, period, res) {
-    if (source === "sot") {
-        if (period !== null) {
-            if (!periodPattern.test(period))
-            return send(res, 404, "Periode tidak ditemukan.");
-            
-            const rows = await sheetValues("sotMonth", { period });
-            if (rows === null) return send(res, 404, "Periode tidak ditemukan.");
-            
-            const values = columns(rows, [
-                "jenis_rekap",
-                "unit",
-                ...sotMetrics,
-                "lokasi",
-                "nomor_dokumen",
-            ]);
-            return send(res, 200, dataCsv(values), "text/csv");
-        }
+  if (source === "sot") {
+    if (period !== null) {
+      if (!periodPattern.test(period))
+        return send(res, 404, "Periode tidak ditemukan.");
+      const rows = await sheetValues("sotMonth", { period });
+      if (rows === null) return send(res, 404, "Periode tidak ditemukan.");
+      const values = columns(rows, [
+        "jenis_rekap",
+        "unit",
+        ...sotMetrics,
+        "lokasi",
+        "nomor_dokumen",
+      ]);
+      return send(res, 200, dataCsv(values), "text/csv");
+    }
 
     const [header, ...periods] = columns(await sheetValues("sotIndex"), [
-        "periode",
-        ...sotMetrics,
-        "last_updated",
+      "periode",
+      ...sotMetrics,
+      "last_updated",
     ]);
     if (header?.[0] !== "periode")
-        throw new Error("Kolom periode tidak ditemukan di Indeks SOT.");
-        const index = [
-            [...header, "url_csv"],
-            ...periods.map((row) => [
-            ...row,
-            "/api/ohs?action=data&source=sot&period=" + encodeURIComponent(row[0]),
-            ]),
-        ];
+      throw new Error("Kolom periode tidak ditemukan di Indeks SOT.");
+    const index = [
+      [...header, "url_csv"],
+      ...periods.map((row) => [
+        ...row,
+        "/api/ohs?action=data&source=sot&period=" + encodeURIComponent(row[0]),
+      ]),
+    ];
     return send(res, 200, dataCsv(index), "text/csv");
-    }
+  }
 
   const sources = {
     dashboard: [
@@ -159,6 +157,14 @@ async function getData(source, period, res) {
     ],
     info: ["type", "date", "title", "detail", "expires"],
     employees: ["year", "month", "unit", "tetap", "kontrak"],
+    employeeRoster: [
+      "periode",
+      "pers_no",
+      "nama",
+      "jabatan",
+      "departemen",
+      "tanggal_pensiun",
+    ],
   };
   if (!Object.hasOwn(sources, source) || period !== null)
     return send(res, 404, "Sumber tidak ditemukan.");

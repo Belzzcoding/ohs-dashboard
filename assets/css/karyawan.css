@@ -1,20 +1,137 @@
-/* ==========================================================
-    karyawan.css
-    Style khusus halaman Karyawan (karyawan.html).
-    Dimuat SETELAH style.css (style dasar bersama).
-   ========================================================== */
+.emp-summary {
+    display: grid;
+    gap: 16px;
+}
 
+.emp-period {
+    width: min(100%, 280px);
+}
 
-/* ---------- Tabel rincian per unit ---------- */
-.emp-table { margin-bottom: 0; font-size: 0.9375rem; }
-.emp-table th, .emp-table td { vertical-align: middle; }
-.emp-table tbody th { font-weight: 500; }
-.emp-table td { font-variant-numeric: tabular-nums; }
-.emp-table th:not(:first-child), .emp-table td { text-align: right; }
-.emp-table .is-focus { background: var(--blue-light); font-weight: 600; }
-.emp-table tfoot th, .emp-table tfoot td { border-top: 2px solid var(--border); font-weight: 700; }
+.emp-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0;
+}
 
-/* Batang kecil di kolom Total (dekoratif; angka tetap tertulis). */
-.emp-total { display: block; }
-.emp-bar { display: block; height: 4px; margin-top: 4px; border-radius: 2px; background: var(--bg-2); }
-.emp-bar > span { display: block; height: 100%; border-radius: 2px; background: var(--blue); }
+.emp-stat dt,
+.emp-period label,
+.emp-filters label {
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.emp-stat dt {
+    color: var(--text-2);
+}
+
+.emp-stat dd {
+    margin: 4px 0 0;
+    font-size: clamp(1.625rem, 4vw, 2rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+}
+
+.emp-charts:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.emp-chart-meta {
+    margin: 4px 0 0;
+}
+
+.emp-chart-frame {
+    position: relative;
+    height: 280px;
+    margin-top: 12px;
+    overflow: hidden;
+}
+
+.emp-trend-frame {
+    height: clamp(220px, 40vw, 296px);
+}
+
+.emp-chart-toggle:not([hidden]) {
+    margin-top: 12px;
+}
+
+.emp-trend-note {
+    margin: 8px 0 0;
+}
+
+.emp-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin: 16px 0 12px;
+}
+
+.emp-results {
+    margin: 0 0 12px;
+}
+
+.emp-scroll {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    overflow-x: auto;
+}
+
+.emp-scroll:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+}
+
+.emp-table {
+    min-width: 720px;
+    margin: 0;
+    font-size: 0.875rem;
+}
+
+.emp-table th,
+.emp-table td {
+    padding: 10px 12px;
+    vertical-align: middle;
+}
+
+.emp-table thead th {
+    background: var(--bg-2);
+    white-space: nowrap;
+}
+
+.emp-table tbody td:first-child,
+.emp-table tbody td:last-child {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.emp-table tbody td:nth-child(2) {
+    font-weight: 600;
+}
+
+.emp-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.emp-pagination:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+@media (min-width: 768px) {
+    .emp-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 1360px) {
+    .emp-charts:not([hidden]) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

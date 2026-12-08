@@ -15,8 +15,8 @@ const Sot = (function () {
 
   const state = {
     rows: [],
-    employeeRows: [],
-    employeeMock: false,
+    employeeTotals: null,
+    employeeLoading: false,
     index: null,
     detail: null,
     request: 0,
@@ -407,114 +407,93 @@ const Sot = (function () {
     };
   }
 
-  async function fetchEmployeeRows() {
-    if (typeof employeeSource === "undefined")
-      return { rows: [], isMock: false };
-    if (employeeSource.type === "sheets") {
-      if (!ohsUtils.isDataUrl(employeeSource.sheetsCsvUrl)) {
+  const employeeDepartmentKey = (name) =>
+    name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+
+  async function fetchEmployeeTotals() {
+    const csv = await fetchCsv(
+      "/api/ohs?action=data&source=employeeRoster",
+      "Data Karyawan",
+    );
+    const periods = new Map();
+    for (const { periode, pers_no, departemen } of records(
+      csv,
+      ["periode", "pers_no", "departemen"],
+      "tab karyawan_detail",
+    )) {
+      const match = /^(\d{4})-(0[1-9]|1[0-2])(?:-01)?$/.exec(periode);
+      if (!match || !pers_no) {
         throw new Error(
-          "employeeSource.sheetsCsvUrl belum diarahkan ke API data internal.",
+          "Periksa periode dan nomor personel pada tab karyawan_detail.",
         );
       }
-      const res = await fetch(employeeSource.sheetsCsvUrl, {
-        cache: "no-cache",
-      });
-      if (!res.ok)
-        throw new Error(`Gagal memuat Google Sheets (HTTP ${res.status})`);
-      const csv = DataService.parseCsv(await res.text());
-      if (!csv.length) throw new Error("Sheet karyawan kosong.");
-      const header = csv[0].map((h) => String(h).trim().toLowerCase());
-      const names = ["year", "month", "unit", "tetap", "kontrak"];
-      names.forEach((name) => {
-        if (header.indexOf(name) === -1)
-          throw new Error(`Kolom '${name}' tidak ada di sheet karyawan.`);
-      });
-      const rows = cleanEmployeeRows(
-        csv.slice(1).map((cells) => {
-          const row = {};
-          names.forEach((name) => {
-            row[name] = cells[header.indexOf(name)];
-          });
-          return row;
-        }),
-      );
-      return { rows, isMock: false };
+      const key = periodKey(Number(match[1]), Number(match[2]));
+      if (!periods.has(key)) {
+        periods.set(key, { personnel: new Set(), departments: new Map() });
+      }
+      const period = periods.get(key);
+      period.personnel.add(pers_no);
+      const department = employeeDepartmentKey(departemen);
+      if (department) {
+        if (!period.departments.has(department))
+          period.departments.set(department, new Set());
+        period.departments.get(department).add(pers_no);
+      }
     }
 
-    const res = await fetch(employeeSource.localUrl, { cache: "no-cache" });
-    if (!res.ok)
-      throw new Error(
-        `Gagal memuat ${employeeSource.localUrl} (HTTP ${res.status})`,
-      );
-    const json = await res.json();
-    return {
-      rows: cleanEmployeeRows(json.rows),
-      isMock: Boolean(json.meta?.isMockData),
-    };
-  }
-
-  function cleanEmployeeRows(list) {
-    return (Array.isArray(list) ? list : [])
-      .map((r) => ({
-        year: toNumber(r.year),
-        month: toNumber(r.month),
-        tetap: toNumber(r.tetap),
-        kontrak: toNumber(r.kontrak),
-      }))
-      .filter(
-        (r) =>
-          Number.isInteger(r.year) &&
-          r.year > 0 &&
-          Number.isInteger(r.month) &&
-          r.month >= 1 &&
-          r.month <= 12 &&
-          Number.isFinite(r.tetap) &&
-          r.tetap >= 0 &&
-          Number.isFinite(r.kontrak) &&
-          r.kontrak >= 0,
-      );
-  }
-
-  function employeeTotalFor(year, month) {
-    if (!state.employeeRows.length) return null;
-    const selectedKey = periodKey(year, month);
-    const exact = state.employeeRows.filter(
-      (r) => r.year === year && r.month === month,
+    return new Map(
+      [...periods].map(([key, { personnel, departments }]) => [
+        key,
+        {
+          total: personnel.size,
+          departments: new Map(
+            [...departments].map(([name, ids]) => [name, ids.size]),
+          ),
+        },
+      ]),
     );
-    if (exact.length) {
-      return {
-        total: exact.reduce((n, r) => n + r.tetap + r.kontrak, 0),
-        year,
-        month,
-        fallback: false,
-      };
+  }
+
+  async function loadEmployeeTotals() {
+    if (state.employeeLoading) return;
+    state.employeeTotals = null;
+    state.employeeLoading = true;
+    try {
+      state.employeeTotals = await fetchEmployeeTotals();
+    } catch (error) {
+      console.warn("[Laporan SOT] Data karyawan tidak dapat dimuat.", error);
+    } finally {
+      state.employeeLoading = false;
+      const card = $("sotEmployeeKpi");
+      if (
+        card &&
+        state.filters.period &&
+        !$("sot").hidden &&
+        !$("sotData").hidden
+      ) {
+        card.outerHTML = employeeKpi(state.filters.period);
+        ohsUtils.icons();
+      }
     }
-    const keys = [
-      ...new Set(state.employeeRows.map((r) => periodKey(r.year, r.month))),
-    ].sort((a, b) => a - b);
-    if (!keys.length) return null;
-    const before = keys.filter((k) => k <= selectedKey).pop();
-    const chosenKey = before === undefined ? keys[0] : before;
-    const chosen = toPeriod(chosenKey);
-    const rows = state.employeeRows.filter(
-      (r) => r.year === chosen.year && r.month === chosen.month,
-    );
-    if (!rows.length) return null;
-    return {
-      total: rows.reduce((n, r) => n + r.tetap + r.kontrak, 0),
-      year: chosen.year,
-      month: chosen.month,
-      fallback: true,
-    };
   }
 
   function statusBadge(ok) {
     return `<span class="badge-status ${ok ? "status-good" : "status-critical"}">${ok ? "Tercapai" : "Belum tercapai"}</span>`;
   }
 
-  function kpiCard({ name, desc, icon, value, unit, foot, badge, valueClass }) {
+  function kpiCard({
+    id,
+    name,
+    desc,
+    icon,
+    value,
+    unit,
+    foot,
+    badge,
+    valueClass,
+  }) {
     return `
-      <div class="col-12 col-sm-6 col-xl">
+      <div class="col-12 col-sm-6 col-xl"${id ? ` id="${esc(id)}"` : ""}>
         <article class="kpi-card">
           <div class="kpi-top">
             <span class="kpi-icon"><i data-lucide="${icon}" aria-hidden="true"></i></span>
@@ -532,23 +511,38 @@ const Sot = (function () {
       </div>`;
   }
 
+  function employeeKpi(period) {
+    const department = state.filters.department;
+    const scope = department === "all" ? "Semua departemen" : department;
+    const locationFiltered = state.filters.location !== "all";
+    const totals = state.employeeTotals?.get(
+      periodKey(period.year, period.month),
+    );
+    const total =
+      department === "all"
+        ? totals?.total
+        : totals?.departments.get(employeeDepartmentKey(department));
+    let foot = `Data karyawan ${periodText(period)}`;
+    if (state.employeeLoading) foot = "Memuat data karyawan…";
+    else if (!state.employeeTotals) foot = "Data karyawan belum dapat dimuat";
+    else if (!totals) foot = "Data karyawan belum tersedia untuk periode ini";
+    else if (total === undefined)
+      foot = "Departemen belum ditemukan di data karyawan";
+
+    return kpiCard({
+      id: "sotEmployeeKpi",
+      name: "Total Karyawan",
+      desc: locationFiltered ? `${scope} · Semua lokasi` : scope,
+      icon: "users",
+      value: fmt(total),
+      unit: total === undefined ? "" : "orang",
+      foot,
+    });
+  }
+
   function renderKpis(agg, period) {
-    const employee = employeeTotalFor(period.year, period.month);
-    const employeeFoot = employee
-      ? `Data karyawan ${periodText({ year: employee.year, month: employee.month })}${employee.fallback ? " (periode terdekat)" : ""}`
-      : "Data karyawan belum tersedia";
     const cards = [
-      kpiCard({
-        name: "Total Karyawan",
-        desc: "Seluruh unit kerja",
-        icon: "users",
-        value: employee ? fmt(employee.total) : "–",
-        unit: employee ? "orang" : "",
-        foot:
-          employee && state.employeeMock
-            ? employeeFoot + " · Data contoh"
-            : employeeFoot,
-      }),
+      employeeKpi(period),
       kpiCard({
         name: "Total Observasi",
         desc: "Aman + tidak aman",
@@ -962,13 +956,13 @@ const Sot = (function () {
     $("ratioLegend").innerHTML =
       total > 0
         ? `<span><span class="sot-dot sot-dot-safe"></span>Aman: ${fmt(agg.safe)} (${pct(safePct)})</span>
-           <span><span class="sot-dot sot-dot-unsafe"></span>Tidak aman: ${fmt(agg.unsafe)} (${pct(unsafePct)})</span>`
+          <span><span class="sot-dot sot-dot-unsafe"></span>Tidak aman: ${fmt(agg.unsafe)} (${pct(unsafePct)})</span>`
         : "Belum ada observasi pada periode ini.";
 
     $("ratioTable").querySelector("tbody").innerHTML =
       total > 0
         ? `<tr><th scope="row">Aman</th><td>${fmt(agg.safe)}</td><td>${pct(safePct)}</td></tr>
-           <tr><th scope="row">Tidak aman</th><td>${fmt(agg.unsafe)}</td><td>${pct(unsafePct)}</td></tr>`
+          <tr><th scope="row">Tidak aman</th><td>${fmt(agg.unsafe)}</td><td>${pct(unsafePct)}</td></tr>`
         : "";
 
     if (state.charts.ratio) {
@@ -1853,24 +1847,14 @@ const Sot = (function () {
     $("refreshBtn").disabled = true;
     $("refreshBtn").classList.add("is-spinning");
 
+    loadEmployeeTotals();
     try {
-      const [sotData, employeeData] = await Promise.all([
-        fetchSotData(),
-        fetchEmployeeRows().catch((error) => {
-          console.warn(
-            "[Laporan SOT] Data karyawan tidak dapat dimuat.",
-            error,
-          );
-          return { rows: [], isMock: false };
-        }),
-      ]);
+      const sotData = await fetchSotData();
       if (request !== state.request) return;
       state.index = sotData.index ?? null;
       state.detail = null;
       state.rows = sotData.rows;
       state.meta = sotData.meta;
-      state.employeeRows = employeeData.rows;
-      state.employeeMock = employeeData.isMock;
       $("mockBanner").hidden = !sotData.isMock;
       $("sot").hidden = false;
       renderLastUpdated();
